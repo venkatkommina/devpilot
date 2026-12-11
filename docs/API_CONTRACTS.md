@@ -17,6 +17,8 @@ Status: **implemented**. Update this file when a contract changes.
   `{loc, msg, type}`. Submitted values are not echoed.
 - **Pagination:** cursor-based, newest first. `?limit=20&cursor=<opaque>` (`limit` 1–100) →
   `{"items": [...], "next_cursor": "..." | null}`. A malformed cursor is 400 `/problems/invalid-cursor`.
+- **CORS:** allowed origins come from `CORS_ALLOWED_ORIGINS`. `X-Request-ID` and `Retry-After` are
+  exposed to browsers.
 - **Auth (Iteration 1):** `X-DevPilot-Access-Key` header on all endpoints except `/health` and
   `/ready`, when `DEVPILOT_ACCESS_KEY` is set. Missing/invalid → 401
   `/problems/invalid-access-key`.

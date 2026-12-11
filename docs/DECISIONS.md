@@ -246,3 +246,45 @@ the daily token budget is a sum over today's runs.
 resets the rate limit. Concurrent runs can overshoot the daily budget by what they use after the
 check.
 
+
+---
+
+## ADR-028 — The browser talks to the API directly; the access key lives in the tab
+**Status:** accepted
+**Context:** The demo is gated by `X-DevPilot-Access-Key`, and `NEXT_PUBLIC_` variables are inlined
+into the public bundle, so the key can't be configured in the frontend. A Next.js proxy that adds the
+key would keep it server-side, but long SSE streams would then run through Vercel functions and
+their time limits. `EventSource` can't send custom headers.
+**Decision:** The visitor types the key into a gate. It is kept in `sessionStorage` (cleared when the
+tab closes) and sent with each `fetch`. Event streams use `fetch` with a stream reader, our own parser
+and `Last-Event-ID` resume. The API's CORS allows the Vercel origin and exposes `Retry-After`.
+**Consequences:** No secret in any build artifact. A script that runs in the page could read the key,
+which is why answers are rendered as sanitized markdown (no raw HTML, only http(s) and mailto links,
+images not loaded). Reload keeps the key; a new tab asks again.
+
+## ADR-029 — MCP runs inside the API process on single-service hosting
+**Status:** accepted (uses the fallback in ADR-005)
+**Context:** Render's free tier gives a service 512 MB and 750 instance hours a month, spins it down
+after 15 idle minutes, and doesn't let free services receive private-network traffic. Two services
+would exceed the free hours, need a public MCP URL, and a cold MCP service could use up a run's
+120 s on its first tool call.
+**Decision:** `MCP_EMBEDDED=true` mounts the same MCP ASGI app in the API, behind its own bearer
+token, and the agent still connects to it over Streamable HTTP (`MCP_SERVER_URL` is the API's own
+loopback address). Compose keeps the separate `mcp` service. `APP_ENV=production` refuses to start
+without `DEVPILOT_ACCESS_KEY`, and an embedded server refuses to start without its token.
+**Consequences:** One free service, one cold start. `/mcp` is reachable from the internet and is
+protected only by the token, with no rate limit. Paths no API route claims return 401 without the
+token. Tool code, auth and the protocol boundary are unchanged.
+
+## ADR-030 — Hosting: Vercel, Render (Docker), Supabase session pooler
+**Status:** accepted
+**Context:** All three have a free tier. asyncpg uses prepared statements, which Supabase's
+transaction pooler (port 6543) doesn't support, and Supabase's direct connection is IPv6-only on
+the free plan.
+**Decision:** Frontend on Vercel (Root Directory `frontend`). The API on Render from `render.yaml`
+with the existing Dockerfile; migrations run in the start command, which is safe with one instance.
+The database is Supabase through the session pooler (port 5432, user `postgres.<ref>`).
+**Consequences:** A restart, deploy or free-tier spin-down loses in-flight ingestion and runs; the
+startup sweeper marks them `orphaned` and the UI says so. The first request after 15 idle minutes
+takes about a minute. Supabase pauses a free project after a week of inactivity. Uvicorn closes open
+event streams 20 s after SIGTERM, inside Render's 30 s shutdown window.
