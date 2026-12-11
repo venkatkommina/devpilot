@@ -9,6 +9,7 @@ from devpilot.api.schemas import (
     CreateConversationRequest,
     MessageOut,
     PageOut,
+    RunSummary,
 )
 from devpilot.services import conversations
 
@@ -38,8 +39,11 @@ async def list_conversations(
 
 @router.get("/conversations/{conversation_id}")
 async def get_conversation(conversation_id: uuid.UUID, session: SessionDep) -> ConversationDetail:
-    conversation, messages = await conversations.get_conversation(session, conversation_id)
+    conversation, messages, latest_run = await conversations.get_conversation(
+        session, conversation_id
+    )
     return ConversationDetail(
         **ConversationOut.model_validate(conversation).model_dump(),
         messages=[MessageOut.model_validate(message) for message in messages],
+        latest_run=RunSummary.model_validate(latest_run) if latest_run else None,
     )

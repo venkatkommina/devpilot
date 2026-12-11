@@ -145,9 +145,19 @@ Structured JSON logs with `request_id`, `run_id`, `tool_name`, latency and token
 tool-call tables double as an audit trail and the evaluation data source. OpenTelemetry and
 Langfuse are Iteration 4.
 
-## Deployment (planned)
+## Deployment
 
-Vercel (frontend), Render (two services: api, mcp), Supabase PostgreSQL. Use Supabase's
-**session** pooler (or `statement_cache_size=0`) because transaction-mode PgBouncer breaks
-asyncpg prepared statements. Fallback if two services are too costly: mount the MCP ASGI app
-inside the API at `/mcp` and point `MCP_SERVER_URL` at it (still real MCP over HTTP).
+```
+Vercel (Next.js, static client)  --fetch + SSE, access key header-->  Render: devpilot-api (Docker)
+                                                                       |- REST, SSE, agent
+                                                                       |- /mcp (bearer token), same process
+                                                                       '--> Supabase Postgres (session pooler)
+```
+
+[render.yaml](../render.yaml) defines the API service; secrets are `sync: false` and entered in the
+Render dashboard (template: [.env.production.example](../.env.production.example)). The browser
+calls the API directly, so the API's CORS lists the Vercel origin. MCP is mounted in the API
+(`MCP_EMBEDDED`, [ADR-029](DECISIONS.md)); Compose still runs it as a separate service. Behind
+Render's proxy `TRUSTED_PROXY_COUNT` selects the client address from `X-Forwarded-For`
+([ADR-027](DECISIONS.md)). The free plan spins down after 15 idle minutes (cold start about a
+minute) and a restart ends in-flight work; the sweeper marks it `orphaned`.

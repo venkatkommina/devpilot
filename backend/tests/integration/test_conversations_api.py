@@ -31,7 +31,7 @@ async def test_create_a_conversation_after_ingestion(api: Api, github: FakeGitHu
     assert body["title"] is None
 
     detail = (await api.client.get(f"/api/v1/conversations/{body['id']}")).json()
-    assert detail == body | {"messages": []}
+    assert detail == body | {"messages": [], "latest_run": None}
 
 
 async def test_pins_the_most_recently_ingested_ready_snapshot(api: Api, sessions: Sessions) -> None:
@@ -124,3 +124,33 @@ async def test_returns_messages_in_order(api: Api, sessions: Sessions) -> None:
     assert answer["content"] == "In a.py."
     assert answer["run_id"] == str(run.id)
     assert answer["citations"] == [citation]
+
+
+async def test_reports_the_latest_run_so_a_client_can_reattach(
+    api: Api, sessions: Sessions
+) -> None:
+    async with sessions.begin() as session:
+        conversation = await make_conversation(session, await make_snapshot(session))
+    url = f"/api/v1/conversations/{conversation.id}"
+    assert (await api.client.get(url)).json()["latest_run"] is None
+
+    async with sessions.begin() as session:
+        await make_run(
+            session, conversation, "failed", error_code="llm_error", error_message="boom"
+        )
+    failed = (await api.client.get(url)).json()["latest_run"]
+    assert (failed["status"], failed["error_code"], failed["error_message"]) == (
+        "failed",
+        "llm_error",
+        "boom",
+    )
+
+    async with sessions.begin() as session:
+        running = await make_run(session, conversation, "running")
+    latest = (await api.client.get(url)).json()["latest_run"]
+    assert latest == {
+        "id": str(running.id),
+        "status": "running",
+        "error_code": None,
+        "error_message": None,
+    }

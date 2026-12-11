@@ -1,0 +1,51 @@
+# Render Blueprint: one free web service. The MCP server runs inside it (MCP_EMBEDDED) because free
+# services cannot reach each other privately and two always-on services would exceed the free hours.
+services:
+  - type: web
+    name: devpilot-api
+    runtime: docker
+    plan: free
+    # Supabase is in ap-southeast-2 (Sydney); Render has no Sydney region, singapore is the closest.
+    # The region cannot be changed after creation.
+    region: singapore
+    rootDir: backend
+    healthCheckPath: /api/v1/ready
+    autoDeployTrigger: commit
+    # migrations run on every start; a single instance, so there is no race
+    dockerCommand: >-
+      sh -c "alembic upgrade head &&
+      exec uvicorn devpilot.api.app:create_app --factory --host 0.0.0.0 --port 8000
+      --no-access-log --no-proxy-headers --timeout-graceful-shutdown 20"
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: APP_ENV
+        value: production
+      - key: LOG_FORMAT
+        value: json
+      - key: MCP_EMBEDDED
+        value: "true"
+      - key: MCP_SERVER_URL
+        value: http://127.0.0.1:8000/mcp
+      - key: MCP_SERVER_TOKEN
+        generateValue: true
+      - key: LLM_PROVIDER
+        value: anthropic
+      - key: LLM_MODEL
+        value: claude-haiku-5-5
+      - key: DAILY_TOKEN_BUDGET
+        value: "500000"
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "10"
+      - key: TRUSTED_PROXY_COUNT
+        value: "1"
+      - key: DATABASE_URL
+        sync: false
+      - key: DEVPILOT_ACCESS_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false

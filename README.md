@@ -4,10 +4,12 @@ An agentic engineering platform that answers questions about software repositori
 evidence: every claim is backed by file and line citations that the system verifies against
 what the agent actually read.
 
-> **Status:** early development. Public repositories can be connected, and questions about them
-> answered with verified citations through the API. The web UI is next.
+> **Status:** Iteration 1 is feature complete: web UI, API, agent and MCP server. Deployment is
+> described below.
 
-## What it will do (Iteration 1 goals)
+![Live timeline](docs/screenshots/timeline.jpg)
+
+## What it does
 
 - Connect a public GitHub repository, pinned to a specific commit.
 - Ask engineering questions ("Where is authentication handled?", "Why did this module change?").
@@ -17,12 +19,19 @@ what the agent actually read.
 - Answers include citations (`path:start-end @ commit`), checked deterministically against the
   tool results of that run.
 - A live execution timeline (plan, tool calls, answer) streamed over Server-Sent Events.
-- Conversations and runs persist across sessions.
+- Conversations and runs persist across sessions. A running question survives a page reload or a
+  dropped connection, and can be cancelled.
+- Citations link to GitHub at the pinned commit and exact lines. A citation whose lines the agent
+  did not read in that run is shown as **unverified**.
+
+| Answer with verified sources | Home |
+|---|---|
+| ![Answer](docs/screenshots/answer.jpg) | ![Home](docs/screenshots/home.jpg) |
 
 ## Architecture
 
 ```
-Next.js ──REST/SSE──► FastAPI (devpilot-api) ──► PostgreSQL
+Next.js ──fetch + SSE──► FastAPI (devpilot-api) ──► PostgreSQL
                           │  LangGraph agent ──► LLM (Anthropic / OpenAI / Gemini)
                           │        │
                           │   MCP client ──Streamable HTTP──► devpilot-mcp (read-only tools)
@@ -43,7 +52,7 @@ MCP Python SDK · Next.js · TypeScript · Tailwind · Docker Compose · GitHub 
 - [x] Repository ingestion from GitHub and core APIs
 - [x] MCP server with read-only repository tools
 - [x] LangGraph agent with streamed runs and verified citations
-- [ ] Web UI and deployment
+- [x] Web UI and deployment
 - [ ] Hybrid retrieval with pgvector, human approval with checkpointing, GitHub sign-in
 - [ ] Incident investigation over logs, metrics and deployments
 - [ ] Larger evaluation set and observability
@@ -127,13 +136,20 @@ Or explore it with MCP Inspector:
 npx @modelcontextprotocol/inspector uv run --directory backend devpilot-mcp --stdio
 ```
 
-Frontend, on http://localhost:3000:
+### Web UI
+
+On http://localhost:3000. If `DEVPILOT_ACCESS_KEY` is set, the page asks for it and keeps it in
+that tab only.
 
 ```bash
 cd frontend
 corepack pnpm install
 corepack pnpm dev
 ```
+
+The API address comes from `NEXT_PUBLIC_API_BASE_URL` (default `http://127.0.0.1:8000`). It is
+public by nature, so never put a secret in a `NEXT_PUBLIC_` variable. `CORS_ALLOWED_ORIGINS` must
+include the page's origin.
 
 Logs and shutdown:
 
@@ -143,6 +159,25 @@ docker compose logs -f mcp
 docker compose logs -f postgres
 docker compose down        # add -v to wipe the database
 ```
+
+## Deployment
+
+Free tiers: Vercel (frontend), Render (API, with the MCP server inside it), Supabase (Postgres).
+[render.yaml](render.yaml) defines the API service and [.env.production.example](.env.production.example)
+lists the secrets to enter in the Render dashboard. Choices and trade-offs:
+[ADR-028 to ADR-030](docs/DECISIONS.md).
+
+## Known limitations
+
+- Ingestion and runs are in-process tasks. A restart, deploy or free-tier spin-down ends them; the UI
+  shows the run as interrupted and the question can be asked again.
+- The first request after 15 idle minutes takes about a minute on Render's free tier.
+- One API instance: the event notifier and the rate limit are in memory.
+- The access key is shared and sits in the tab's session storage. Anyone with it can spend the daily
+  token budget. There are no user accounts yet.
+- A verified citation means the cited lines were read in that run, not that they support the claim.
+- `/mcp` on the hosted API is public and protected only by its bearer token.
+- Search has no stemming or embeddings, and only text files up to the ingestion limits are indexed.
 
 ## Development
 
@@ -178,3 +213,7 @@ corepack pnpm typecheck
 corepack pnpm test
 corepack pnpm build
 ```
+
+## License
+
+[MIT](LICENSE)

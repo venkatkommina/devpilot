@@ -34,7 +34,8 @@ def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_reads_dotenv_from_the_parent_directory(tmp_path: Path) -> None:
     (tmp_path / ".env").write_text(
-        f"APP_ENV=production   # inline comment\nDATABASE_URL={VALID_URL}\nUNRELATED=1\n",
+        f"APP_ENV=production   # inline comment\nDATABASE_URL={VALID_URL}\n"
+        "DEVPILOT_ACCESS_KEY=k\nUNRELATED=1\n",
         encoding="utf-8",
     )
 
@@ -79,3 +80,26 @@ def test_github_token_is_hidden_in_repr(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setenv("GITHUB_TOKEN", "ghp_secret_value")
 
     assert "ghp_secret_value" not in repr(load_settings())
+
+
+def test_production_refuses_to_start_without_an_access_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", VALID_URL)
+    monkeypatch.setenv("APP_ENV", "production")
+
+    with pytest.raises(ConfigurationError, match="DEVPILOT_ACCESS_KEY must be set"):
+        load_settings()
+
+    monkeypatch.setenv("DEVPILOT_ACCESS_KEY", "   ")
+    with pytest.raises(ConfigurationError, match="DEVPILOT_ACCESS_KEY must be set"):
+        load_settings()
+
+    monkeypatch.setenv("DEVPILOT_ACCESS_KEY", "k")
+    assert load_settings().app_env == "production"
+
+
+def test_an_embedded_mcp_server_needs_a_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", VALID_URL)
+    monkeypatch.setenv("MCP_EMBEDDED", "true")
+
+    with pytest.raises(ConfigurationError, match="MCP_SERVER_TOKEN must be set"):
+        load_settings()
