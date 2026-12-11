@@ -17,7 +17,9 @@ export function useAsync<T>(key: string, load: (signal: AbortSignal) => Promise<
     run(controller.signal).then(
       (data) => setState({ key, data }),
       (error) => {
-        if (!controller.signal.aborted) setState({ key, error });
+        if (controller.signal.aborted) return;
+        // keep what is on screen when only a refresh failed
+        setState((previous) => ({ key, error, data: previous.key === key ? previous.data : undefined }));
       },
     );
     return () => controller.abort();

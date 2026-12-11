@@ -5,7 +5,7 @@ import { loadAccessKey, saveAccessKey } from "@/lib/access-key";
 import { createApi, type Api } from "@/lib/api";
 import { AccessGate } from "./access-gate";
 
-const ApiContext = createContext<Api | null>(null);
+export const ApiContext = createContext<Api | null>(null);
 
 export function useApi(): Api {
   const api = useContext(ApiContext);
