@@ -156,8 +156,12 @@ Limits: 50 files, 2,000 patch characters per file and 12,000 in total, 4,000 mes
 - `list_tools()` returns function-calling definitions with `repository` and `commit_sha` removed.
 - `call_tool(name, arguments)` always overwrites those two with the context, and returns the
   structured result.
-- Every failure raises `ToolCallError(code, message)`: tool errors keep their code, connection
-  and protocol failures become `UPSTREAM_ERROR`, an unknown tool `INVALID_ARGUMENT`.
+- Every failure raises `ToolCallError(code, message)`: tool errors keep their code, an unknown
+  tool is `INVALID_ARGUMENT`, other protocol failures are `UPSTREAM_ERROR`.
+- If the server can't be reached it raises the subclass `McpUnavailableError`. After a protocol
+  error the client lists the tools again to tell a crashed tool from a broken server.
+- Exceptions raised inside `async with connect(...)` come out as themselves, not wrapped in the
+  SDK's `ExceptionGroup`.
 
 ## Testing
 
