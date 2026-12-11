@@ -1,6 +1,6 @@
 # Agent design (Iteration 1)
 
-Status: **planned** — implemented in Session 4.
+Status: **planned**.
 
 A single agent built as a custom LangGraph `StateGraph` (not a prebuilt ReAct agent), so every
 step is explicit, observable and testable. Multi-agent variants are an Iteration 4 experiment.

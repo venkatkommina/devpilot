@@ -40,9 +40,6 @@ pnpm-debug.log*
 Thumbs.db
 desktop.ini
 
-# Claude Code local settings
-.claude/settings.local.json
-
 # Local data
 *.log
 *.sqlite3

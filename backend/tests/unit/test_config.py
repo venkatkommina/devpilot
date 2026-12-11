@@ -1,0 +1,66 @@
+from pathlib import Path
+
+import pytest
+
+from devpilot.core.config import ConfigurationError, load_settings
+
+VALID_URL = "postgresql+asyncpg://user:pw@localhost:5432/db"
+
+
+@pytest.fixture(autouse=True)
+def isolated_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    workdir = tmp_path / "backend"
+    workdir.mkdir()
+    monkeypatch.chdir(workdir)
+    for name in ("APP_ENV", "LOG_LEVEL", "LOG_FORMAT", "CORS_ALLOWED_ORIGINS", "DATABASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_missing_database_url_fails_with_a_clear_message() -> None:
+    with pytest.raises(ConfigurationError, match="DATABASE_URL: Field required"):
+        load_settings()
+
+
+def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", VALID_URL)
+
+    settings = load_settings()
+
+    assert settings.app_env == "local"
+    assert settings.log_level == "INFO"
+    assert settings.log_format == "json"
+    assert settings.cors_origins == ["http://localhost:3000"]
+
+
+def test_reads_dotenv_from_the_parent_directory(tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text(
+        f"APP_ENV=production   # inline comment\nDATABASE_URL={VALID_URL}\nUNRELATED=1\n",
+        encoding="utf-8",
+    )
+
+    settings = load_settings()
+
+    assert settings.app_env == "production"
+    assert settings.database_url.get_secret_value() == VALID_URL
+
+
+def test_rejects_a_non_asyncpg_url_without_echoing_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:hunter2@localhost/db")
+
+    with pytest.raises(ConfigurationError, match="DATABASE_URL") as excinfo:
+        load_settings()
+
+    assert "hunter2" not in str(excinfo.value)
+
+
+def test_database_password_is_hidden_in_repr(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://user:hunter2@localhost/db")
+
+    assert "hunter2" not in repr(load_settings())
+
+
+def test_cors_origins_are_split(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", VALID_URL)
+    monkeypatch.setenv("CORS_ALLOWED_ORIGINS", "http://a.test, http://b.test,")
+
+    assert load_settings().cors_origins == ["http://a.test", "http://b.test"]
