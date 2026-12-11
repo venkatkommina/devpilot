@@ -137,6 +137,16 @@ async def test_errors_keep_cors_headers(client: httpx.AsyncClient) -> None:
     assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
 
 
+async def test_browsers_may_read_the_request_id_and_retry_after(client: httpx.AsyncClient) -> None:
+    response = await client.get("/test/boom", headers={"Origin": "http://localhost:3000"})
+
+    exposed = {
+        name.strip().lower()
+        for name in response.headers["access-control-expose-headers"].split(",")
+    }
+    assert {"x-request-id", "retry-after"} <= exposed
+
+
 async def test_each_request_is_logged_as_one_json_line(client: httpx.AsyncClient) -> None:
     handler = CapturingHandler()
     logger = logging.getLogger("devpilot.request")
