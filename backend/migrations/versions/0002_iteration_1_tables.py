@@ -94,7 +94,9 @@ def upgrade() -> None:
         sa.Column(
             "search",
             postgresql.TSVECTOR,
-            sa.Computed("to_tsvector('simple', path || ' ' || content)", persisted=True),
+            sa.Computed(
+                "to_tsvector('simple', path || ' ' || left(content, 262144))", persisted=True
+            ),
             nullable=False,
         ),
         _foreign_key("snapshot_files", "snapshot_id", "repository_snapshots", ondelete="CASCADE"),

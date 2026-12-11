@@ -157,7 +157,8 @@ class SnapshotFile(Base):
     content: Mapped[str]
     search: Mapped[str] = mapped_column(
         TSVECTOR,
-        Computed("to_tsvector('simple', path || ' ' || content)", persisted=True),
+        # a tsvector is capped at 1 MB, which dense files can exceed; trigrams cover the rest
+        Computed("to_tsvector('simple', path || ' ' || left(content, 262144))", persisted=True),
         deferred=True,
     )
 
