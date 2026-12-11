@@ -20,7 +20,8 @@ WORKDIR /app
 COPY --from=builder /app/.venv ./.venv
 COPY alembic.ini ./
 COPY migrations ./migrations
+COPY start.sh ./
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 USER devpilot
 EXPOSE 8000
-CMD ["uvicorn", "devpilot.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-proxy-headers", "--timeout-graceful-shutdown", "20"]
+CMD ["sh", "start.sh"]
