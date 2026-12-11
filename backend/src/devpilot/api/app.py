@@ -2,7 +2,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from devpilot.agent.context import ToolClient
@@ -14,6 +14,7 @@ from devpilot.api.middleware import (
     UnhandledErrorMiddleware,
 )
 from devpilot.api.routers import conversations, health, repositories, runs
+from devpilot.api.security import RateLimiter, require_access_key
 from devpilot.core.config import Settings, load_settings
 from devpilot.core.errors import register_exception_handlers
 from devpilot.core.logging import configure_logging
@@ -74,6 +75,7 @@ def create_app(
 
     app = FastAPI(title="DevPilot API", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
+    app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute)
     register_exception_handlers(app)
 
     # order matters: the last one added is the outermost
@@ -87,8 +89,9 @@ def create_app(
     )
     app.add_middleware(RequestContextMiddleware)
 
-    for router in (health.router, repositories.router, conversations.router, runs.router):
-        app.include_router(router, prefix=API_PREFIX)
+    app.include_router(health.router, prefix=API_PREFIX)
+    for router in (repositories.router, conversations.router, runs.router):
+        app.include_router(router, prefix=API_PREFIX, dependencies=[Depends(require_access_key)])
     return app
 
 

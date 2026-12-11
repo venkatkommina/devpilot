@@ -1,7 +1,9 @@
+import math
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,6 +36,7 @@ async def submit_message(
             )
         if existing := await _find_by_key(session, conversation_id, idempotency_key):
             return existing
+        await _check_daily_budget(session, settings.daily_token_budget)
     if not settings.llm_model or settings.llm_api_key is None:
         raise AppError(
             503,
@@ -92,6 +95,26 @@ def already_finished(run_id: uuid.UUID) -> AppError:
     return AppError(
         409, "run-already-finished", "Run already finished", f"Run {run_id} has already finished."
     )
+
+
+# checked before a run starts, so runs already going can take the total somewhat over
+async def _check_daily_budget(session: AsyncSession, budget: int) -> None:
+    now = datetime.now(UTC)
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    used = await session.scalar(
+        select(func.coalesce(func.sum(AgentRun.input_tokens + AgentRun.output_tokens), 0)).where(
+            AgentRun.created_at >= today
+        )
+    )
+    if (used or 0) >= budget:
+        reset = math.ceil((today + timedelta(days=1) - now).total_seconds())
+        raise AppError(
+            429,
+            "daily-budget-exhausted",
+            "Daily budget exhausted",
+            "The daily token budget has been used up. It resets at midnight UTC.",
+            headers={"Retry-After": str(reset)},
+        )
 
 
 async def _find_by_key(

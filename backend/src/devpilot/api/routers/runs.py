@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
 from fastapi.responses import StreamingResponse
 
 from devpilot.api.dependencies import RunManagerDep, SessionDep, SettingsDep
@@ -11,6 +11,7 @@ from devpilot.api.schemas import (
     SubmitMessageResponse,
     ToolCallOut,
 )
+from devpilot.api.security import rate_limit
 from devpilot.api.sse import stream_run_events
 from devpilot.services import runs
 
@@ -19,7 +20,11 @@ MAX_EVENT_ID = 2**63 - 1
 router = APIRouter(tags=["runs"])
 
 
-@router.post("/conversations/{conversation_id}/messages", status_code=202)
+@router.post(
+    "/conversations/{conversation_id}/messages",
+    status_code=202,
+    dependencies=[Depends(rate_limit)],
+)
 async def submit_message(
     conversation_id: uuid.UUID,
     body: SubmitMessageRequest,
