@@ -5,7 +5,7 @@ evidence: every claim is backed by file and line citations that the system verif
 what the agent actually read.
 
 > **Status:** early development. Public repositories can be connected and ingested through the
-> API; the agent and web UI are next.
+> API, and queried through the MCP server; the agent and web UI are next.
 
 ## What it will do (Iteration 1 goals)
 
@@ -41,7 +41,7 @@ MCP Python SDK · Next.js · TypeScript · Tailwind · Docker Compose · GitHub 
 
 - [x] Foundation: API skeleton, PostgreSQL and migrations, Docker Compose, frontend skeleton, CI
 - [x] Repository ingestion from GitHub and core APIs
-- [ ] MCP server with read-only repository tools
+- [x] MCP server with read-only repository tools
 - [ ] LangGraph agent with streamed runs and verified citations
 - [ ] Web UI and deployment
 - [ ] Hybrid retrieval with pgvector, human approval with checkpointing, GitHub sign-in
@@ -84,6 +84,24 @@ curl -X POST http://127.0.0.1:8000/api/v1/repositories \
 curl http://127.0.0.1:8000/api/v1/snapshots/<snapshot-id>
 ```
 
+### MCP server
+
+Compose also starts the MCP server at http://127.0.0.1:8001/mcp (Streamable HTTP). Requests need
+`Authorization: Bearer <MCP_SERVER_TOKEN>`. Its tools are described in
+[MCP_CONTRACTS.md](docs/MCP_CONTRACTS.md).
+
+It also runs over stdio, for local MCP clients. To add it to Claude Code, from the repository root:
+
+```bash
+claude mcp add devpilot -- uv run --directory "$PWD/backend" devpilot-mcp --stdio
+```
+
+Or explore it with MCP Inspector:
+
+```bash
+npx @modelcontextprotocol/inspector uv run --directory backend devpilot-mcp --stdio
+```
+
 Frontend, on http://localhost:3000:
 
 ```bash
@@ -96,6 +114,7 @@ Logs and shutdown:
 
 ```bash
 docker compose logs -f api
+docker compose logs -f mcp
 docker compose logs -f postgres
 docker compose down        # add -v to wipe the database
 ```

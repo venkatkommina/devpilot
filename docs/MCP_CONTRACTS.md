@@ -1,16 +1,16 @@
 # MCP tool contracts (Iteration 1)
 
-Status: **planned** — nothing is implemented yet.
+Status: **implemented** in `backend/src/devpilot/mcp_server`. Client:
+`backend/src/devpilot/agent/mcp_client.py`.
 
 ## Server
 
-- Name: `devpilot`. Built with the official `mcp` Python SDK, **exact version pinned**.
-- Transports: Streamable HTTP at `/mcp` (used by the agent; `Authorization: Bearer <MCP_SERVER_TOKEN>`),
-  and stdio (local use from Claude Desktop, Claude Code, MCP Inspector).
-- All tools are **read-only** and declare both `inputSchema` and `outputSchema`; results are
-  returned as structured content.
-- Before implementing, check the installed SDK's API (v1.x vs v2.x differ in client and
-  transport APIs). Record the chosen version in [DECISIONS.md](DECISIONS.md).
+- Name: `devpilot`. Built with the official `mcp` Python SDK, pinned to `2.3.0` (ADR-019).
+- Transports: Streamable HTTP at `/mcp` (used by the agent; `Authorization: Bearer <MCP_SERVER_TOKEN>`,
+  stateless, JSON responses), and stdio (`devpilot-mcp --stdio`, for Claude Code, Claude Desktop
+  and MCP Inspector). `GET /health` needs no token.
+- All tools are **read-only** and declare both `inputSchema` and `outputSchema`; successful
+  results are returned as structured content (and the same JSON as text).
 
 ## Common parameters
 
@@ -18,8 +18,10 @@ Every tool accepts:
 
 | Field | Type | Notes |
 |---|---|---|
-| `repository` | string `owner/name` | Required |
+| `repository` | string `owner/name` | Required; case-insensitive |
 | `commit_sha` | string (40 hex) | Optional; defaults to the latest `ready` snapshot |
+
+Unknown arguments are rejected.
 
 The DevPilot agent's MCP client **injects these two fields** from the run context and removes
 them from the tool schemas shown to the LLM. The model cannot choose another repository.
@@ -27,17 +29,32 @@ External MCP clients pass them explicitly.
 
 ## Errors
 
-Tool failures return `isError: true` with structured content:
+Tool failures return `isError: true` with this JSON as **text content**, and no structured
+content, because some clients validate structured content against `outputSchema` even for errors
+(ADR-022):
 ```json
-{"error": {"code": "NOT_FOUND", "message": "File 'src/x.py' not found at a1b2…"}}
+{"error": {"code": "NOT_FOUND", "message": "File 'src/x.py' not found at a1b2c3d."}}
 ```
-Codes: `INVALID_ARGUMENT`, `NOT_FOUND`, `SNAPSHOT_NOT_READY`, `RATE_LIMITED`, `UPSTREAM_ERROR`,
-`LIMIT_EXCEEDED`. Protocol-level errors (unknown tool, malformed request) are left to the SDK.
+
+| Code | When |
+|---|---|
+| `INVALID_ARGUMENT` | Arguments don't match the input schema, unsafe path, range outside the file |
+| `NOT_FOUND` | Repository, snapshot, file, directory or commit doesn't exist |
+| `SNAPSHOT_NOT_READY` | The snapshot is pending, ingesting or failed |
+| `RATE_LIMITED` | GitHub rate limit |
+| `UPSTREAM_ERROR` | Any other GitHub failure |
+| `LIMIT_EXCEEDED` | More than 400 lines requested, or a search hit the 3 s statement timeout |
+
+An unknown tool and an unexpected server failure are JSON-RPC errors. The latter always says
+`Internal server error`; details go only to the server log.
 
 ## Tools
 
 ### `get_repo_metadata`
-Input: common parameters only.
+Input: common parameters only. `description`, `default_branch`, `languages`, `license`, `topics`
+and `stars` are fetched from GitHub on each call, so they describe the repository **today**, not
+the pinned commit (ADR-020). `commit_sha`, `file_count` and `ingested_at` come from the snapshot.
+`license` is an SPDX id, or null if GitHub can't identify it.
 ```json
 {"full_name": "owner/name", "description": "…", "default_branch": "main",
  "commit_sha": "a1b2…", "languages": {"Python": 81234, "TypeScript": 1200},
@@ -57,6 +74,8 @@ Input: common parameters only.
                             {"path": "src/api", "type": "dir", "size_bytes": null}],
  "truncated": false}
 ```
+`truncated` means entries were dropped to fit `max_entries` (the shallowest are kept). Stopping
+at `depth` is not truncation.
 
 ### `read_file`
 | Input | Type | Default | Limits |
@@ -70,17 +89,27 @@ Input: common parameters only.
  "total_lines": 120, "language": "python",
  "content": "1: import jwt\n2: …", "truncated": false}
 ```
-The returned range is the evidence that citations are checked against.
+The returned range is the evidence that citations are checked against, so `end_line` is the last
+line actually returned. Content is capped at 60,000 characters and each line at 2,000.
+`truncated` means the file continues after `end_line`, or a line was shortened.
 
 ### `search_repository`
 | Input | Type | Default | Limits |
 |---|---|---|---|
 | `query` | string | — | 2–200 chars; literal text (not regex) |
-| `path_glob` | string | none | e.g. `src/**/*.py` |
+| `path_glob` | string | none | up to 200 chars. `*` and `?` stay within a directory, `**` crosses them; without a `/` it matches file names anywhere |
 | `max_results` | int | 20 | 1–50 |
 
-Implementation: `pg_trgm` substring/similarity for identifiers combined with Postgres full-text
-rank for natural language; statement timeout applied.
+Case-insensitive. Files are selected by literal substring (trigram index) or by any of the
+query's words (full-text index), and the best 50 are scored line by line:
+
+- A line containing the whole query scores 0.7–1.0 (trigram similarity plus file rank).
+- A line containing only some words scores below 0.7, by the share of words it contains.
+- A single-word query that matches literally returns only literal matches.
+- At most 5 lines per file. Snippets are at most 200 characters.
+
+There is no stemming. The full-text index covers only the first 256K characters of a file
+(ADR-018); literal matching covers all of it. Statement timeout: 3 s.
 ```json
 {"matches": [{"path": "src/auth.py", "line": 18, "snippet": "def verify_token(token: str) -> Claims:",
               "score": 0.92}],
@@ -99,7 +128,8 @@ Commits reachable from the snapshot SHA, newest first (GitHub REST).
               "headline": "Fix token expiry check"}],
  "truncated": true}
 ```
-Author emails are never returned.
+Author emails are never returned, and email addresses inside author names and commit messages
+are replaced with `[email removed]`.
 
 ### `get_commit_details`
 | Input | Type | Notes |
@@ -113,11 +143,25 @@ Author emails are never returned.
             "patch_preview": "@@ -40,7 +40,9 @@ …"}],
  "truncated": false}
 ```
-Patch previews are truncated per file and in total.
+The commit must be the pinned commit or one of its ancestors, checked with GitHub's compare API;
+anything else, including newer commits and commits from forks, is `NOT_FOUND`.
 
-## Testing expectations
+Limits: 50 files, 2,000 patch characters per file and 12,000 in total, 4,000 message characters.
+`patch_preview` is null for binary files or once the total is used up.
 
-- Contract tests run the server in-process and call it through a real MCP client session
-  (in-memory or HTTP transport), asserting schemas, limits and error codes.
-- GitHub calls are mocked with respx.
-- Manual check: MCP Inspector and Claude Code can list and call every tool over stdio.
+## The agent's client
+
+`connect(url, token, RepositoryContext(repository, commit_sha))` yields `RepositoryTools`:
+
+- `list_tools()` returns function-calling definitions with `repository` and `commit_sha` removed.
+- `call_tool(name, arguments)` always overwrites those two with the context, and returns the
+  structured result.
+- Every failure raises `ToolCallError(code, message)`: tool errors keep their code, connection
+  and protocol failures become `UPSTREAM_ERROR`, an unknown tool `INVALID_ARGUMENT`.
+
+## Testing
+
+- Contract tests call the server through a real MCP client session over its HTTP app (in
+  process), against real Postgres, with GitHub mocked by respx. One test starts the stdio server
+  as a subprocess.
+- Manual check: MCP Inspector over stdio.
