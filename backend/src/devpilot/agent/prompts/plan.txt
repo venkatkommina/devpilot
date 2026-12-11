@@ -1,0 +1,5 @@
+Question:
+$question
+
+Before using any tools, write a plan of 2 to 5 short steps for investigating this question.
+Each step is one sentence saying what to look for and where.

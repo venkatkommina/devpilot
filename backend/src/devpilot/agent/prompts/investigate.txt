@@ -1,0 +1,8 @@
+Question:
+$question
+
+Plan:
+$plan
+
+Investigate with the tools. When you have enough evidence, reply without calling a tool and
+briefly note what you found. The final answer is written in a separate step.

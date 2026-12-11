@@ -1,6 +1,13 @@
 from typing import Literal
 
-from pydantic import PositiveInt, SecretStr, ValidationError, field_validator
+from pydantic import (
+    NonNegativeInt,
+    PositiveFloat,
+    PositiveInt,
+    SecretStr,
+    ValidationError,
+    field_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DATABASE_URL_SCHEME = "postgresql+asyncpg://"
@@ -32,6 +39,18 @@ class Settings(BaseSettings):
     mcp_server_token: SecretStr | None = None
     mcp_host: str = "127.0.0.1"
     mcp_port: PositiveInt = 8001
+    llm_provider: Literal["anthropic", "openai", "google_genai"] = "anthropic"
+    llm_model: str = ""
+    anthropic_api_key: SecretStr | None = None
+    openai_api_key: SecretStr | None = None
+    google_api_key: SecretStr | None = None
+    agent_max_tool_calls: PositiveInt = 25
+    agent_run_timeout_seconds: PositiveFloat = 120
+    devpilot_access_key: SecretStr | None = None
+    daily_token_budget: PositiveInt = 2_000_000
+    rate_limit_per_minute: PositiveInt = 10
+    trusted_proxy_count: NonNegativeInt = 0
+    sse_heartbeat_seconds: PositiveFloat = 15
 
     @field_validator("database_url")
     @classmethod
@@ -40,10 +59,26 @@ class Settings(BaseSettings):
             raise ValueError(f"must start with {DATABASE_URL_SCHEME}")
         return value
 
-    @field_validator("github_token", "mcp_server_token")
+    @field_validator(
+        "github_token",
+        "mcp_server_token",
+        "anthropic_api_key",
+        "openai_api_key",
+        "google_api_key",
+        "devpilot_access_key",
+    )
     @classmethod
     def _blank_token_is_none(cls, value: SecretStr | None) -> SecretStr | None:
         return value if value and value.get_secret_value().strip() else None
+
+    @property
+    def llm_api_key(self) -> SecretStr | None:
+        keys = {
+            "anthropic": self.anthropic_api_key,
+            "openai": self.openai_api_key,
+            "google_genai": self.google_api_key,
+        }
+        return keys[self.llm_provider]
 
     @property
     def cors_origins(self) -> list[str]:

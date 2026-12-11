@@ -47,8 +47,9 @@ def configure_logging(level: str, log_format: str, stream: TextIO | None = None)
     root.addHandler(handler)
     root.setLevel(level)
 
-    # httpx logs full URLs, and redirect URLs can carry tokens in the query string
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    # these log full URLs or request details, which can carry tokens
+    for name in ("httpx", "httpx2", "httpcore", "anthropic", "openai", "google_genai"):
+        logging.getLogger(name).setLevel(logging.WARNING)
 
     for name in ("uvicorn", "uvicorn.error"):
         uvicorn_logger = logging.getLogger(name)
