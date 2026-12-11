@@ -1,13 +1,7 @@
 import asyncio
-import os
-import uuid
-from collections.abc import Iterator
-from pathlib import Path
 
-import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
-from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -17,47 +11,7 @@ from devpilot.db.engine import create_engine
 from devpilot.db.models import Base
 from devpilot.db.session import create_session_factory
 from tests.conftest import client_for, make_settings
-
-ADMIN_URL = os.environ.get(
-    "TEST_DATABASE_URL",
-    "postgresql+asyncpg://devpilot:devpilot@127.0.0.1:5433/devpilot",
-)
-ALEMBIC_INI = Path(__file__).parents[2] / "alembic.ini"
-
-
-async def run_admin_sql(statement: str, **params: object) -> None:
-    # CREATE DATABASE can't run inside a transaction
-    engine = create_async_engine(ADMIN_URL, isolation_level="AUTOCOMMIT")
-    try:
-        async with engine.connect() as connection:
-            await connection.execute(text(statement), params)
-    finally:
-        await engine.dispose()
-
-
-async def fetch_values(url: str, statement: str) -> list[object]:
-    engine = create_async_engine(url)
-    try:
-        async with engine.connect() as connection:
-            return list((await connection.execute(text(statement))).scalars())
-    finally:
-        await engine.dispose()
-
-
-@pytest.fixture
-def database_url() -> Iterator[str]:
-    name = f"devpilot_test_{uuid.uuid4().hex[:12]}"
-    asyncio.run(run_admin_sql(f'CREATE DATABASE "{name}"'))
-    try:
-        yield make_url(ADMIN_URL).set(database=name).render_as_string(hide_password=False)
-    finally:
-        asyncio.run(run_admin_sql(f'DROP DATABASE "{name}" WITH (FORCE)'))
-
-
-def alembic_config(url: str) -> Config:
-    config = Config(str(ALEMBIC_INI))
-    config.attributes["database_url"] = url
-    return config
+from tests.integration.conftest import alembic_config, fetch_values, run_admin_sql
 
 
 def installed_extensions(url: str) -> list[object]:
