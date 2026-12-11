@@ -6,12 +6,15 @@ from pathlib import Path
 
 import pytest
 from alembic import command
+from alembic.autogenerate import compare_metadata
 from alembic.config import Config
+from alembic.migration import MigrationContext
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from devpilot.api.app import create_app
 from devpilot.db.engine import create_engine
+from devpilot.db.models import Base
 from devpilot.db.session import create_session_factory
 from tests.conftest import client_for, make_settings
 
@@ -68,7 +71,7 @@ def test_migrations_upgrade_and_downgrade(database_url: str) -> None:
     command.upgrade(config, "head")
     assert "pg_trgm" in installed_extensions(database_url)
     assert asyncio.run(fetch_values(database_url, "SELECT version_num FROM alembic_version")) == [
-        "0001"
+        "0002"
     ]
 
     command.downgrade(config, "base")
@@ -78,14 +81,38 @@ def test_migrations_upgrade_and_downgrade(database_url: str) -> None:
     assert "pg_trgm" in installed_extensions(database_url)
 
 
-def test_baseline_creates_no_product_tables(database_url: str) -> None:
-    command.upgrade(alembic_config(database_url), "head")
-
-    tables = asyncio.run(
-        fetch_values(database_url, "SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+def public_tables(url: str) -> set[object]:
+    return set(
+        asyncio.run(
+            fetch_values(url, "SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+        )
     )
 
-    assert tables == ["alembic_version"]
+
+def test_migrations_create_and_drop_every_table(database_url: str) -> None:
+    config = alembic_config(database_url)
+
+    command.upgrade(config, "head")
+    assert public_tables(database_url) == {"alembic_version", *Base.metadata.tables}
+
+    command.downgrade(config, "base")
+    assert public_tables(database_url) == {"alembic_version"}
+
+
+def test_models_match_the_migrations(database_url: str) -> None:
+    command.upgrade(alembic_config(database_url), "head")
+
+    async def diff() -> list[object]:
+        engine = create_async_engine(database_url)
+        try:
+            async with engine.connect() as connection:
+                return await connection.run_sync(
+                    lambda sync: compare_metadata(MigrationContext.configure(sync), Base.metadata)
+                )
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(diff()) == []
 
 
 async def test_session_runs_queries(database_url: str) -> None:
