@@ -72,8 +72,16 @@ class MessageOut(_FromAttributes):
     created_at: datetime
 
 
+class RunSummary(_FromAttributes):
+    id: uuid.UUID
+    status: str
+    error_code: str | None
+    error_message: str | None
+
+
 class ConversationDetail(ConversationOut):
     messages: list[MessageOut]
+    latest_run: RunSummary | None
 
 
 class SubmitMessageRequest(BaseModel):

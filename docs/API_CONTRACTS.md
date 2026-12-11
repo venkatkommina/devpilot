@@ -84,7 +84,9 @@ Paginated, newest first. `repository_id` is optional. Items have the same shape 
 
 ### `GET /conversations/{id}`
 Conversation (including `created_at`) plus messages in order. `run_id` and `citations` are
-`null` on user messages. 404 `/problems/conversation-not-found`.
+`null` on user messages. `latest_run` is the conversation's most recent run
+(`{id, status, error_code, error_message}`) or `null`; a client that finds it `queued` or `running`
+reattaches to `/runs/{id}/events`. 404 `/problems/conversation-not-found`.
 ```json
 {"id": "…", "repository_id": "…", "snapshot_id": "…", "commit_sha": "…", "title": "…",
  "messages": [

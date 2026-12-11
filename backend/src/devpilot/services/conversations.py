@@ -6,7 +6,13 @@ from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from devpilot.core.errors import AppError
-from devpilot.db.models import Conversation, Message, RepositorySnapshot, SnapshotStatus
+from devpilot.db.models import (
+    AgentRun,
+    Conversation,
+    Message,
+    RepositorySnapshot,
+    SnapshotStatus,
+)
 from devpilot.services.pagination import Page, newest_first, next_cursor
 from devpilot.services.repositories import get_repository
 
@@ -68,7 +74,7 @@ async def list_conversations(
 
 async def get_conversation(
     session: AsyncSession, conversation_id: uuid.UUID
-) -> tuple[ConversationSummary, list[Message]]:
+) -> tuple[ConversationSummary, list[Message], AgentRun | None]:
     query = _with_commit_sha().where(Conversation.id == conversation_id)
     row = (await session.execute(query)).one_or_none()
     if row is None:
@@ -80,7 +86,13 @@ async def get_conversation(
         .where(Message.conversation_id == conversation_id)
         .order_by(Message.created_at, Message.id)
     )
-    return _summary(*row), list(messages)
+    latest_run = await session.scalar(
+        select(AgentRun)
+        .where(AgentRun.conversation_id == conversation_id)
+        .order_by(AgentRun.created_at.desc(), AgentRun.id.desc())
+        .limit(1)
+    )
+    return _summary(*row), list(messages), latest_run
 
 
 def _with_commit_sha() -> Select[Conversation, str]:
