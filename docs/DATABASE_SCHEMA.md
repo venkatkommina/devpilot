@@ -1,0 +1,141 @@
+# Database schema (Iteration 1)
+
+PostgreSQL 17. Extensions: `pg_trgm` (Session 1 baseline migration), `pgvector` later.
+Status: **planned** — tables are created in Session 2 via Alembic.
+
+Conventions: UUID primary keys (`gen_random_uuid()`) except `run_events.id` (`bigserial`);
+`timestamptz` columns in UTC; `created_at`/`updated_at` default `now()`; enums as `text` with
+`CHECK` constraints (easier to migrate than native Postgres enums).
+
+## Relationships
+
+```
+repositories 1─* repository_snapshots 1─* snapshot_files
+                        │1
+                        *
+                  conversations 1─* messages
+                        │1             ▲
+                        *              │ assistant message.run_id
+                   agent_runs ─────────┘
+                    1│    │1
+                     *    *
+             run_events  tool_calls
+```
+
+## Tables
+
+### `repositories`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| owner, name | text | `UNIQUE(owner, name)` (stored lowercase) |
+| default_branch | text | |
+| description | text null | |
+| html_url | text | |
+| created_at, updated_at | timestamptz | |
+
+### `repository_snapshots`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| repository_id | uuid FK → repositories ON DELETE CASCADE | |
+| commit_sha | char(40) | `UNIQUE(repository_id, commit_sha)` |
+| ref | text | ref requested by the user |
+| status | text | `pending, ingesting, ready, failed` |
+| error | text null | |
+| file_count, total_bytes | int null | |
+| skipped_file_count | int null | binary/oversized/vendored |
+| created_at, ingested_at | timestamptz | |
+
+Index: `(repository_id, status, ingested_at DESC)` for "latest ready snapshot".
+
+### `snapshot_files`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| snapshot_id | uuid FK ON DELETE CASCADE | `UNIQUE(snapshot_id, path)` |
+| path | text | POSIX, relative, validated |
+| language | text null | from extension |
+| size_bytes, line_count | int | |
+| content | text | UTF-8 text only |
+| search | tsvector | `GENERATED ALWAYS AS (to_tsvector('simple', path || ' ' || content)) STORED` |
+
+Indexes: GIN on `search`; GIN `content gin_trgm_ops`; btree `(snapshot_id, path text_pattern_ops)`
+for tree/prefix listing. Size is bounded by ingestion limits (`INGEST_MAX_*`).
+
+### `conversations`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| repository_id | uuid FK | |
+| snapshot_id | uuid FK | pinned at creation |
+| title | text null | derived from the first question |
+| created_at, updated_at | timestamptz | |
+
+### `messages`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| conversation_id | uuid FK ON DELETE CASCADE | index `(conversation_id, created_at)` |
+| role | text | `user, assistant` |
+| content | text | |
+| citations | jsonb null | assistant only: `[{path, start_line, end_line, commit_sha, verified}]` |
+| run_id | uuid FK null | assistant message → producing run |
+| created_at | timestamptz | |
+
+### `agent_runs`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| conversation_id | uuid FK ON DELETE CASCADE | |
+| user_message_id | uuid FK | |
+| status | text | `queued, running, succeeded, failed, cancelled, timed_out` |
+| provider, model | text | |
+| input_tokens, output_tokens, tool_call_count | int default 0 | |
+| idempotency_key | text null | `UNIQUE(conversation_id, idempotency_key)` |
+| error_code, error_message | text null | |
+| created_at, started_at, finished_at | timestamptz | |
+
+Constraint: partial unique index `ON agent_runs(conversation_id) WHERE status IN ('queued','running')`
+— at most one active run per conversation, enforced by the database, not application code.
+
+### `run_events`
+| Column | Type | Notes |
+|---|---|---|
+| id | bigserial PK | monotonically increasing; used as SSE `id` |
+| run_id | uuid FK ON DELETE CASCADE | index `(run_id, id)` |
+| type | text | see [API_CONTRACTS.md](API_CONTRACTS.md) |
+| payload | jsonb | |
+| created_at | timestamptz | |
+
+### `tool_calls`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| run_id | uuid FK ON DELETE CASCADE | |
+| tool_name | text | |
+| arguments | jsonb | |
+| status | text | `running, succeeded, failed` |
+| result_preview | text null | truncated |
+| error_code | text null | |
+| latency_ms | int null | |
+| started_at, finished_at | timestamptz | |
+
+`run_events` is the ordered stream for the UI; `tool_calls` is queryable for evaluation and analytics.
+
+## Transaction boundaries
+
+| Operation | Transaction |
+|---|---|
+| Connect repository | Upsert repository + insert snapshot; commit; then start ingestion task |
+| Ingestion | Mark `ingesting` (commit); insert files in batches (one transaction per batch); mark `ready` (commit). On failure: delete partial files, mark `failed` |
+| Submit question | Insert user message + run in **one** transaction; start task only after commit |
+| During a run | Each event/tool-call update is its own short transaction. No transaction is held across LLM or MCP calls |
+| Finish run | Insert assistant message + set final run status and usage in one transaction |
+| Startup sweeper | Mark `queued/running` runs and `pending/ingesting` snapshots older than the process start as failed (`error_code=orphaned`) |
+
+## Not in Iteration 1
+
+`users` / ownership columns (Iteration 2, with GitHub OAuth), embeddings/chunks tables with
+pgvector (Iteration 2), LangGraph checkpoint tables (created by `AsyncPostgresSaver.setup()`
+in Iteration 2), observability tables (Iteration 3).
