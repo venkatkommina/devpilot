@@ -1,16 +1,19 @@
 import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from devpilot.agent.context import ToolClient
+from devpilot.agent.llm import create_chat_model
+from devpilot.agent.mcp_client import McpUnavailableError, RepositoryContext, connect
 from devpilot.api.middleware import (
     REQUEST_ID_HEADER,
     RequestContextMiddleware,
     UnhandledErrorMiddleware,
 )
-from devpilot.api.routers import conversations, health, repositories
+from devpilot.api.routers import conversations, health, repositories, runs
 from devpilot.core.config import Settings, load_settings
 from devpilot.core.errors import register_exception_handlers
 from devpilot.core.logging import configure_logging
@@ -18,6 +21,8 @@ from devpilot.db.engine import create_engine
 from devpilot.db.session import create_session_factory
 from devpilot.github.client import GitHubClient
 from devpilot.services.ingestion import IngestionService
+from devpilot.services.run_log import RunNotifier
+from devpilot.services.run_manager import ModelFactory, RunManager, ToolConnector
 from devpilot.services.sweeper import sweep_orphaned_work
 
 API_PREFIX = "/api/v1"
@@ -25,7 +30,12 @@ API_PREFIX = "/api/v1"
 logger = logging.getLogger(__name__)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    create_model: ModelFactory | None = None,
+    connect_tools: ToolConnector | None = None,
+) -> FastAPI:
     settings = settings or load_settings()
     configure_logging(settings.log_level, settings.log_format)
 
@@ -35,9 +45,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         session_factory = create_session_factory(engine)
         github = GitHubClient(settings.github_token)
         ingestion = IngestionService(session_factory, github, settings)
+        notifier = RunNotifier()
+        run_manager = RunManager(
+            session_factory,
+            notifier,
+            settings,
+            create_model or (lambda: create_chat_model(settings)),
+            connect_tools or _mcp_connector(settings),
+        )
         app.state.session_factory = session_factory
         app.state.github = github
         app.state.ingestion = ingestion
+        app.state.notifier = notifier
+        app.state.runs = run_manager
         try:
             await sweep_orphaned_work(session_factory)
         except Exception as exc:
@@ -47,6 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            await run_manager.shutdown()
             await ingestion.shutdown()
             await github.aclose()
             await engine.dispose()
@@ -66,6 +87,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.add_middleware(RequestContextMiddleware)
 
-    for router in (health.router, repositories.router, conversations.router):
+    for router in (health.router, repositories.router, conversations.router, runs.router):
         app.include_router(router, prefix=API_PREFIX)
     return app
+
+
+def _mcp_connector(settings: Settings) -> ToolConnector:
+    def connect_tools(context: RepositoryContext) -> AbstractAsyncContextManager[ToolClient]:
+        if settings.mcp_server_token is None:
+            raise McpUnavailableError("MCP_SERVER_TOKEN is not set.")
+        return connect(settings.mcp_server_url, settings.mcp_server_token, context)
+
+    return connect_tools

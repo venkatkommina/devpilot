@@ -1,0 +1,53 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Header
+
+from devpilot.api.dependencies import RunManagerDep, SessionDep, SettingsDep
+from devpilot.api.schemas import (
+    RunOut,
+    SubmitMessageRequest,
+    SubmitMessageResponse,
+    ToolCallOut,
+)
+from devpilot.services import runs
+
+router = APIRouter(tags=["runs"])
+
+
+@router.post("/conversations/{conversation_id}/messages", status_code=202)
+async def submit_message(
+    conversation_id: uuid.UUID,
+    body: SubmitMessageRequest,
+    session: SessionDep,
+    settings: SettingsDep,
+    manager: RunManagerDep,
+    idempotency_key: Annotated[str | None, Header(min_length=1, max_length=128)] = None,
+) -> SubmitMessageResponse:
+    submission = await runs.submit_message(
+        session, settings, conversation_id, body.content, idempotency_key
+    )
+    if submission.created:
+        manager.start(submission.run.id)
+    return SubmitMessageResponse.model_validate(submission, from_attributes=True)
+
+
+@router.get("/runs/{run_id}")
+async def get_run(run_id: uuid.UUID, session: SessionDep) -> RunOut:
+    return await _run_out(session, run_id)
+
+
+@router.post("/runs/{run_id}/cancel", status_code=202)
+async def cancel_run(run_id: uuid.UUID, session: SessionDep, manager: RunManagerDep) -> RunOut:
+    async with session.begin():
+        await runs.get_run(session, run_id)
+    if not await manager.cancel(run_id):
+        raise runs.already_finished(run_id)
+    return await _run_out(session, run_id)
+
+
+async def _run_out(session: SessionDep, run_id: uuid.UUID) -> RunOut:
+    run, tool_calls = await runs.get_run(session, run_id)
+    out = RunOut.model_validate(run)
+    out.tool_calls = [ToolCallOut.model_validate(call) for call in tool_calls]
+    return out
