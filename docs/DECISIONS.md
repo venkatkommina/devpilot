@@ -190,3 +190,59 @@ when `isError` is true, so a structured error was replaced by a schema failure a
 The Python SDK skips that check, so tests alone didn't show it.
 **Decision:** Errors carry `{"error": {"code", "message"}}` as JSON text only.
 **Consequences:** Works across clients; our client parses the text.
+
+## ADR-023 — LangGraph and LangChain versions; three model providers
+**Status:** accepted
+**Context:** Anthropic and OpenAI were planned (ADR-011); Gemini is what this deployment has a key
+for. LangChain 1.9 reports provider failures as `ModelError` subclasses with `is_retryable`.
+**Decision:** Pin `langgraph==1.3.2`, `langchain==1.6.0`, `langchain-core==1.9.4`,
+`langchain-anthropic==1.9.0`, `langchain-openai==1.8.8`, `langchain-google-genai==4.6.0`. Support
+`anthropic`, `openai` and `google_genai`. Turn off the SDKs' own retries and retry in our
+code, based on `is_retryable`.
+**Consequences:** One retry policy for every provider. A fourth provider is a dependency, a key
+setting and a literal. `langsmith` brings in `meteorjson`, Trail of Bits' fork of `orjson`.
+
+## ADR-024 — Citations are parsed from the answer text
+**Status:** accepted
+**Context:** The answer should stream as it is written, and citations should be structured.
+Structured output doesn't stream as readable text.
+**Decision:** The model cites inline as `[path:start-end]`. Code parses the citations and checks
+each against the line ranges `read_file` returned in the run.
+**Consequences:** Plain streaming with any provider, and the model has no field in which to claim
+a citation is verified. A citation written in another form is missed. Verification shows the lines
+were read, not that they support the sentence.
+
+## ADR-025 — An unreachable MCP server ends the run
+**Status:** accepted
+**Context:** Tool errors are useful to the model; an outage is not, and the model would spend
+tokens retrying. The SDK wraps exceptions in `ExceptionGroup`, shows a dropped connection to the
+caller as a cancellation, and reports a crashed tool and an HTTP 503 with the same code.
+**Decision:** The client raises `McpUnavailableError` for transport failures, confirming
+ambiguous ones by listing tools again, and unwraps the groups. The run fails with
+`mcp_unavailable`.
+**Consequences:** One extra request after a tool crash. No retry within a run.
+
+## ADR-026 — Event order comes from a row lock; SSE always reads from the database
+**Status:** accepted
+**Context:** Replay followed by a live feed can drop or repeat events at the hand-over. Sequence
+ids are assigned at insert, so concurrent writers can commit them out of order, and a reader
+that has seen id 11 would never see id 10.
+**Decision:** Every event write locks its run row first. The in-process notifier carries no data:
+it wakes the reader, which selects events with `id > last_sent`. A run's final status, answer
+message and terminal event are one transaction that only applies to an active run, so cancel,
+timeout and completion can't both win.
+**Consequences:** No duplicate or missed events by construction, and nothing is added after the
+terminal event. Writes within one run are serialised. Moving to several instances only needs the
+notifier replaced with `LISTEN/NOTIFY`.
+
+## ADR-027 — Limits are in memory and per instance; client IP needs an explicit proxy count
+**Status:** accepted
+**Context:** `X-Forwarded-For` is set by the client unless a proxy appends to it, so trusting it
+by default lets anyone avoid the rate limit.
+**Decision:** Use the connecting address. `TRUSTED_PROXY_COUNT=n` takes the n-th entry from the
+right. Uvicorn's own proxy header handling is off. The rate limit is a sliding window in memory;
+the daily token budget is a sum over today's runs.
+**Consequences:** Behind a proxy the count must be set, or all users share one limit. A restart
+resets the rate limit. Concurrent runs can overshoot the daily budget by what they use after the
+check.
+

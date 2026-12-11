@@ -1,9 +1,7 @@
 # API contracts (Iteration 1)
 
 Base path: `/api/v1`. JSON bodies. IDs are UUIDs. Timestamps are ISO 8601 UTC.
-Status: error format, request IDs, health, repository, snapshot and conversation endpoints are
-**implemented**. Message submission, runs, SSE, access key and rate limiting are **planned**.
-Update this file when a contract changes.
+Status: **implemented**. Update this file when a contract changes.
 
 ## Conventions
 
@@ -19,9 +17,13 @@ Update this file when a contract changes.
   `{loc, msg, type}`. Submitted values are not echoed.
 - **Pagination:** cursor-based, newest first. `?limit=20&cursor=<opaque>` (`limit` 1–100) →
   `{"items": [...], "next_cursor": "..." | null}`. A malformed cursor is 400 `/problems/invalid-cursor`.
-- **Auth (Iteration 1):** `X-DevPilot-Access-Key` header on all endpoints except health, when
-  `DEVPILOT_ACCESS_KEY` is set. Missing/invalid → 401.
-- **Rate limiting:** 429 with `Retry-After`.
+- **Auth (Iteration 1):** `X-DevPilot-Access-Key` header on all endpoints except `/health` and
+  `/ready`, when `DEVPILOT_ACCESS_KEY` is set. Missing/invalid → 401
+  `/problems/invalid-access-key`.
+- **Rate limiting:** `POST /repositories` and `POST /conversations/{id}/messages` share a limit of
+  `RATE_LIMIT_PER_MINUTE` (default 10) per client IP. Over it → 429 `/problems/rate-limited` with
+  `Retry-After`. The IP is the connecting address, or, with `TRUSTED_PROXY_COUNT=n`, the n-th
+  entry from the right of `X-Forwarded-For`.
 
 ## Health
 
@@ -94,10 +96,22 @@ Conversation (including `created_at`) plus messages in order. `run_id` and `cita
 ```
 
 ### `POST /conversations/{id}/messages`
-Headers: `Idempotency-Key: <client uuid>` (recommended).
-Request: `{"content": "…"}` (1–4000 chars).
-202 → `{"message": {...user message...}, "run": {"id": "…", "status": "queued"}}`.
-Same idempotency key → the original response. 409 if a run is already active.
+Headers: `Idempotency-Key: <client uuid>` (recommended, 1–128 chars).
+Request: `{"content": "…"}` (1–4000 chars, not blank).
+202 → `{"message": {...user message...}, "run": {"id": "…", "status": "queued"}}`. The run
+executes in the background. The first question becomes the conversation's title.
+
+Repeating a request with the same idempotency key in the same conversation returns 202 with the
+original message and run (`status` is the run's current one) and starts nothing, even if the
+content differs.
+
+| Status | `type` | When |
+|---|---|---|
+| 404 | `/problems/conversation-not-found` | |
+| 409 | `/problems/run-already-active` | the conversation has a queued or running run |
+| 429 | `/problems/rate-limited` | per-IP limit |
+| 429 | `/problems/daily-budget-exhausted` | tokens used by today's runs (UTC) reached `DAILY_TOKEN_BUDGET`; `Retry-After` is the time to midnight UTC |
+| 503 | `/problems/llm-not-configured` | no model or API key configured |
 
 ## Runs
 
@@ -108,16 +122,25 @@ Same idempotency key → the original response. 409 if a run is already active.
  "error_code": null, "error_message": null, "started_at": "…", "finished_at": null,
  "tool_calls": [{"id": "…", "tool_name": "read_file", "status": "succeeded", "latency_ms": 85}]}
 ```
-Statuses: `queued | running | succeeded | failed | cancelled | timed_out`.
+Statuses: `queued | running | succeeded | failed | cancelled | timed_out`. 404
+`/problems/run-not-found`.
+
+`error_code` is one of `cancelled`, `timeout`, `llm_error`, `llm_rate_limited`, `llm_auth_error`,
+`mcp_unavailable`, `internal_error`, `interrupted` (server shut down) or `orphaned` (server
+crashed).
 
 ### `POST /runs/{id}/cancel`
-202 → run object. 409 if the run is already finished.
+202 → run object, already `cancelled`. 409 `/problems/run-already-finished`.
 
 ### `GET /runs/{id}/events` (Server-Sent Events)
 
-- `Content-Type: text/event-stream`. Supports `Last-Event-ID` header (or `?after=<id>`).
-- Replays persisted events with id greater than `Last-Event-ID`, then streams live events.
-- Comment heartbeat (`: ping`) every 15 s. Stream closes after a terminal event.
+- `Content-Type: text/event-stream`. Supports `Last-Event-ID` header (or `?after=<id>`; the
+  header wins).
+- Replays persisted events with id greater than `Last-Event-ID`, then streams live events. Each
+  event is delivered once, in id order. Ids are not consecutive within a run.
+- Comment heartbeat (`: ping`) after 15 s without an event. Stream closes after a terminal event,
+  or at once if the client already has it.
+- Disconnecting has no effect on the run.
 - Browser clients use `fetch` streaming (EventSource cannot send the access-key header).
 
 Frame format:
@@ -127,9 +150,11 @@ event: tool.completed
 data: {"run_id": "…", "tool_call_id": "…", "tool_name": "read_file", "latency_ms": 85, "summary": "src/auth.py lines 1-120"}
 ```
 
+Every payload also has `run_id`.
+
 | Event | Payload |
 |---|---|
-| `run.started` | `{run_id, model}` |
+| `run.started` | `{model}` |
 | `plan.created` | `{steps: [string]}` |
 | `tool.started` | `{tool_call_id, tool_name, arguments}` |
 | `tool.completed` | `{tool_call_id, tool_name, latency_ms, summary}` |

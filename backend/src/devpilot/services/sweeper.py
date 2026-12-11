@@ -1,6 +1,6 @@
 import logging
 
-from sqlalchemy import delete, func, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from devpilot.db.models import (
@@ -11,6 +11,7 @@ from devpilot.db.models import (
     SnapshotFile,
     SnapshotStatus,
 )
+from devpilot.services.run_log import fail_run
 
 ORPHANED_MESSAGE = "orphaned: the server restarted before this finished."
 
@@ -39,17 +40,11 @@ async def sweep_orphaned_work(session_factory: async_sessionmaker[AsyncSession])
             )
         run_ids = list(
             await session.scalars(
-                update(AgentRun)
-                .where(AgentRun.status.in_(ACTIVE_RUN_STATUSES))
-                .values(
-                    status=RunStatus.FAILED,
-                    error_code="orphaned",
-                    error_message=ORPHANED_MESSAGE,
-                    finished_at=func.now(),
-                )
-                .returning(AgentRun.id)
+                select(AgentRun.id).where(AgentRun.status.in_(ACTIVE_RUN_STATUSES))
             )
         )
+        for run_id in run_ids:
+            await fail_run(session, run_id, RunStatus.FAILED, "orphaned", ORPHANED_MESSAGE)
     if snapshot_ids or run_ids:
         logger.warning(
             "marked orphaned work as failed",

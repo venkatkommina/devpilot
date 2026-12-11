@@ -27,6 +27,11 @@ class ToolCallError(Exception):
         self.message = message
 
 
+class McpUnavailableError(ToolCallError):
+    def __init__(self, message: str = "The MCP server is unavailable.") -> None:
+        super().__init__("UPSTREAM_ERROR", message)
+
+
 class RepositoryTools:
     def __init__(self, client: Client, context: RepositoryContext) -> None:
         self._client = client
@@ -36,18 +41,23 @@ class RepositoryTools:
         try:
             listed = await self._client.list_tools()
         except (MCPError, httpx2.HTTPError) as exc:
-            raise ToolCallError("UPSTREAM_ERROR", f"Could not list tools: {exc}") from exc
+            raise McpUnavailableError("Could not list tools.") from exc
         return [to_llm_tool(tool) for tool in listed.tools]
 
     async def call_tool(self, name: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
         try:
             result = await self._client.call_tool(name, inject_context(arguments, self._context))
         except MCPError as exc:
-            invalid = exc.code == types.INVALID_PARAMS
-            code = "INVALID_ARGUMENT" if invalid else "UPSTREAM_ERROR"
-            raise ToolCallError(code, exc.message) from exc
+            if exc.code == types.INVALID_PARAMS:
+                raise ToolCallError("INVALID_ARGUMENT", exc.message) from exc
+            # a crashed tool and a broken server report the same code
+            if not await self._is_reachable():
+                raise McpUnavailableError() from exc
+            raise ToolCallError("UPSTREAM_ERROR", exc.message) from exc
+        except httpx2.HTTPError as exc:
+            raise McpUnavailableError() from exc
         # the SDK raises RuntimeError when a result doesn't match the tool's output schema
-        except (httpx2.HTTPError, RuntimeError) as exc:
+        except RuntimeError as exc:
             raise ToolCallError("UPSTREAM_ERROR", "The tool call failed.") from exc
 
         if result.is_error:
@@ -56,6 +66,13 @@ class RepositoryTools:
         if not isinstance(content, dict):
             raise ToolCallError("UPSTREAM_ERROR", "The tool returned no structured content.")
         return content
+
+    async def _is_reachable(self) -> bool:
+        try:
+            await self._client.list_tools(cache_mode="bypass")
+        except (MCPError, httpx2.HTTPError):
+            return False
+        return True
 
 
 @asynccontextmanager
@@ -67,7 +84,7 @@ async def connect(
     timeout_seconds: float = 30.0,
     transport: httpx2.AsyncBaseTransport | None = None,
 ) -> AsyncIterator[RepositoryTools]:
-    connected = False
+    body_error: Exception | None = None
     try:
         async with (
             httpx2.AsyncClient(
@@ -80,12 +97,17 @@ async def connect(
                 read_timeout_seconds=timeout_seconds,
             ) as client,
         ):
-            connected = True
-            yield RepositoryTools(client, context)
+            try:
+                yield RepositoryTools(client, context)
+            except Exception as exc:
+                body_error = exc
+                raise
     except Exception as exc:
-        if connected:
-            raise
-        raise ToolCallError("UPSTREAM_ERROR", "Could not connect to the MCP server.") from exc
+        # the SDK's task groups wrap whatever passes through them in an ExceptionGroup
+        if body_error is not None:
+            raise body_error from None
+        # if the connection drops, the caller only sees a cancellation until we get here
+        raise McpUnavailableError("Lost the connection to the MCP server.") from exc
 
 
 def parse_error(result: types.CallToolResult) -> ToolCallError:

@@ -1,0 +1,12 @@
+Question:
+$question
+
+Tool results from your investigation:
+
+$evidence
+
+Notes from your investigation:
+$notes
+
+$budget_note
+Write the final answer now.

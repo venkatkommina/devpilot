@@ -1,0 +1,62 @@
+{
+  "repository": "pallets/markupsafe",
+  "commit_sha": "4e111271b1494995708a9e878a10829b5e10c7ba",
+  "questions": [
+    {
+      "id": "escape-html-protocol",
+      "question": "How does escape() treat an object that has an __html__ method, and when does it skip that check?",
+      "expected": [{"path": "src/markupsafe/__init__.py", "start_line": 35, "end_line": 45}]
+    },
+    {
+      "id": "native-replacements",
+      "question": "Which characters does the pure Python implementation replace, and with which HTML entities?",
+      "expected": [{"path": "src/markupsafe/_native.py", "start_line": 1, "end_line": 8}]
+    },
+    {
+      "id": "speedups-fallback",
+      "question": "How is the C implementation of escaping chosen at import time, and what happens if it is missing?",
+      "expected": [{"path": "src/markupsafe/__init__.py", "start_line": 7, "end_line": 10}]
+    },
+    {
+      "id": "build-failure",
+      "question": "What happens during installation if the C extension fails to compile?",
+      "expected": [{"path": "setup.py", "start_line": 60, "end_line": 75}]
+    },
+    {
+      "id": "percent-formatting",
+      "question": "How does the % operator on a Markup string make sure its arguments are escaped?",
+      "expected": [
+        {"path": "src/markupsafe/__init__.py", "start_line": 154, "end_line": 165},
+        {"path": "src/markupsafe/__init__.py", "start_line": 367, "end_line": 380}
+      ]
+    },
+    {
+      "id": "striptags",
+      "question": "How does striptags handle HTML comments and tags that are never closed?",
+      "expected": [{"path": "src/markupsafe/__init__.py", "start_line": 210, "end_line": 227}]
+    },
+    {
+      "id": "escape-silent",
+      "question": "What does escape_silent do differently from escape?",
+      "expected": [{"path": "src/markupsafe/__init__.py", "start_line": 48, "end_line": 61}]
+    },
+    {
+      "id": "c-no-allocation",
+      "question": "How does the C extension avoid creating a new string when there is nothing to escape?",
+      "expected": [{"path": "src/markupsafe/_speedups.c", "start_line": 83, "end_line": 87}]
+    },
+    {
+      "id": "tests-both-implementations",
+      "question": "How do the tests run against both the Python and the C implementation?",
+      "expected": [{"path": "tests/conftest.py", "start_line": 26, "end_line": 39}]
+    },
+    {
+      "id": "format-spec-error",
+      "question": "When does formatting a Markup string with a format specifier raise a ValueError?",
+      "expected": [
+        {"path": "src/markupsafe/__init__.py", "start_line": 335, "end_line": 339},
+        {"path": "src/markupsafe/__init__.py", "start_line": 349, "end_line": 358}
+      ]
+    }
+  ]
+}

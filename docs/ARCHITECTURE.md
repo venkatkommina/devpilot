@@ -18,7 +18,7 @@ Scope: Iteration 1 (codebase intelligence). Later iterations extend this design;
 │                                   │  emits events → run_events table +   │
 │                                   │  in-process broadcaster → SSE        │
 │                                   ▼                                      │
-│                    LLM provider (Anthropic / OpenAI, env-configured)     │
+│                    LLM provider (Anthropic / OpenAI / Gemini, via env)   │
 │                                   │ tool calls                           │
 │                    DevPilot MCP client (official SDK)                    │
 └───────────────────────────────────┼──────────────────────────────────────┘
@@ -102,6 +102,7 @@ Naming notes:
 | Second question while running | Partial unique index → 409 |
 | Tool error | Returned to the LLM as a tool error message; agent may recover |
 | LLM 429/5xx | Retry with backoff (2 retries), then run fails with `error_code` |
+| MCP server unreachable | Run fails with `mcp_unavailable` |
 | Run too long | `asyncio.timeout(AGENT_RUN_TIMEOUT_SECONDS)` → `timed_out` |
 | User cancels | Task cancelled cooperatively → `cancelled` |
 | Process crash | Startup sweeper marks orphaned `queued/running` runs and `pending/ingesting` snapshots as failed |

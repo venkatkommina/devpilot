@@ -3,6 +3,7 @@ import logging
 
 import httpx
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -154,11 +155,8 @@ async def test_the_token_is_never_logged(
     migrated_url: str, github: FakeGitHub, caplog: pytest.LogCaptureFixture
 ) -> None:
     github.tarball.respond(401)
-    settings = make_settings(migrated_url)
-    settings = type(settings).model_validate(
-        {"database_url": migrated_url, "github_token": "ghp_do_not_log"}
-    )
-    app = create_app(settings)
+    token = SecretStr("ghp_do_not_log")
+    app = create_app(make_settings(migrated_url).model_copy(update={"github_token": token}))
     caplog.set_level(logging.DEBUG)
     root = logging.getLogger()
     # configure_logging sets the level from settings, so lower it again after create_app

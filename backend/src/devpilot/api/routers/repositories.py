@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Depends, Response
 
 from devpilot.api.dependencies import GitHubDep, IngestionDep, LimitParam, SessionDep
 from devpilot.api.schemas import (
@@ -11,12 +11,18 @@ from devpilot.api.schemas import (
     RepositoryOut,
     SnapshotOut,
 )
+from devpilot.api.security import rate_limit
 from devpilot.services import repositories
 
 router = APIRouter(tags=["repositories"])
 
 
-@router.post("/repositories", status_code=202, responses={200: {}})
+@router.post(
+    "/repositories",
+    status_code=202,
+    responses={200: {}},
+    dependencies=[Depends(rate_limit)],
+)
 async def connect_repository(
     body: ConnectRepositoryRequest,
     response: Response,

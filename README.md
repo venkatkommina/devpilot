@@ -4,8 +4,8 @@ An agentic engineering platform that answers questions about software repositori
 evidence: every claim is backed by file and line citations that the system verifies against
 what the agent actually read.
 
-> **Status:** early development. Public repositories can be connected and ingested through the
-> API, and queried through the MCP server; the agent and web UI are next.
+> **Status:** early development. Public repositories can be connected, and questions about them
+> answered with verified citations through the API. The web UI is next.
 
 ## What it will do (Iteration 1 goals)
 
@@ -23,7 +23,7 @@ what the agent actually read.
 
 ```
 Next.js ──REST/SSE──► FastAPI (devpilot-api) ──► PostgreSQL
-                          │  LangGraph agent ──► LLM (Anthropic / OpenAI)
+                          │  LangGraph agent ──► LLM (Anthropic / OpenAI / Gemini)
                           │        │
                           │   MCP client ──Streamable HTTP──► devpilot-mcp (read-only tools)
                           │                                        ├─► PostgreSQL (snapshot files)
@@ -42,7 +42,7 @@ MCP Python SDK · Next.js · TypeScript · Tailwind · Docker Compose · GitHub 
 - [x] Foundation: API skeleton, PostgreSQL and migrations, Docker Compose, frontend skeleton, CI
 - [x] Repository ingestion from GitHub and core APIs
 - [x] MCP server with read-only repository tools
-- [ ] LangGraph agent with streamed runs and verified citations
+- [x] LangGraph agent with streamed runs and verified citations
 - [ ] Web UI and deployment
 - [ ] Hybrid retrieval with pgvector, human approval with checkpointing, GitHub sign-in
 - [ ] Incident investigation over logs, metrics and deployments
@@ -82,6 +82,31 @@ curl -X POST http://127.0.0.1:8000/api/v1/repositories \
   -H "Content-Type: application/json" \
   -d '{"url": "https://github.com/pallets/markupsafe"}'
 curl http://127.0.0.1:8000/api/v1/snapshots/<snapshot-id>
+```
+
+### Asking a question
+
+Set `LLM_PROVIDER` (`anthropic`, `openai` or `google_genai`), `LLM_MODEL` and that provider's API
+key in `.env`, then restart with `docker compose up -d`. If `DEVPILOT_ACCESS_KEY` is set, add
+`-H "X-DevPilot-Access-Key: <key>"` to every request.
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/conversations \
+  -H "Content-Type: application/json" -d '{"repository_id": "<repository-id>"}'
+curl -X POST http://127.0.0.1:8000/api/v1/conversations/<conversation-id>/messages \
+  -H "Content-Type: application/json" -d '{"content": "How is escaping implemented?"}'
+curl -N http://127.0.0.1:8000/api/v1/runs/<run-id>/events
+```
+
+The last command streams the plan, each tool call and the answer as it is written.
+
+### Evaluation
+
+Ten questions about a pinned repository, scored on citations, cost and latency. It calls the real
+model, so it costs money:
+
+```bash
+uv run --project backend python evals/run.py
 ```
 
 ### MCP server
