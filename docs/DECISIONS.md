@@ -282,7 +282,9 @@ token. Tool code, auth and the protocol boundary are unchanged.
 transaction pooler (port 6543) doesn't support, and Supabase's direct connection is IPv6-only on
 the free plan.
 **Decision:** Frontend on Vercel (Root Directory `frontend`). The API on Render from `render.yaml`
-with the existing Dockerfile; migrations run in the start command, which is safe with one instance.
+with the existing Dockerfile; the image's `start.sh` runs the migrations and then uvicorn, which is safe
+with one instance. (A Docker Command override in the Render form was run as one program name, so
+the command lives in the image instead.)
 The database is Supabase through the session pooler (port 5432, user `postgres.<ref>`).
 **Consequences:** A restart, deploy or free-tier spin-down loses in-flight ingestion and runs; the
 startup sweeper marks them `orphaned` and the UI says so. The first request after 15 idle minutes
