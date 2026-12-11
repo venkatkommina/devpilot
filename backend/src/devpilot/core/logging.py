@@ -46,6 +46,9 @@ def configure_logging(level: str, log_format: str) -> None:
     root.addHandler(handler)
     root.setLevel(level)
 
+    # httpx logs full URLs, and redirect URLs can carry tokens in the query string
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
     for name in ("uvicorn", "uvicorn.error"):
         uvicorn_logger = logging.getLogger(name)
         uvicorn_logger.handlers.clear()

@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import SecretStr, ValidationError, field_validator
+from pydantic import PositiveInt, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DATABASE_URL_SCHEME = "postgresql+asyncpg://"
@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     log_format: Literal["json", "console"] = "json"
     cors_allowed_origins: str = "http://localhost:3000"
     database_url: SecretStr
+    github_token: SecretStr | None = None
+    ingest_max_tarball_bytes: PositiveInt = 50 * 1024 * 1024
+    ingest_max_uncompressed_bytes: PositiveInt = 200 * 1024 * 1024
+    ingest_max_files: PositiveInt = 5000
+    ingest_max_file_bytes: PositiveInt = 512 * 1024
 
     @field_validator("database_url")
     @classmethod
@@ -30,6 +35,11 @@ class Settings(BaseSettings):
         if not value.get_secret_value().startswith(DATABASE_URL_SCHEME):
             raise ValueError(f"must start with {DATABASE_URL_SCHEME}")
         return value
+
+    @field_validator("github_token")
+    @classmethod
+    def _blank_token_is_none(cls, value: SecretStr | None) -> SecretStr | None:
+        return value if value and value.get_secret_value().strip() else None
 
     @property
     def cors_origins(self) -> list[str]:

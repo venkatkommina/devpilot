@@ -11,6 +11,15 @@ from devpilot.core.logging import JsonFormatter
 from tests.conftest import client_for, make_settings
 
 
+@pytest.fixture(autouse=True)
+def no_startup_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
+    # connecting to the unreachable database would only slow every test down
+    async def skip(*_: object) -> None:
+        pass
+
+    monkeypatch.setattr("devpilot.api.app.sweep_orphaned_work", skip)
+
+
 @pytest.fixture
 async def client() -> AsyncIterator[httpx.AsyncClient]:
     app = create_app(make_settings())

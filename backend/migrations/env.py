@@ -6,6 +6,7 @@ from sqlalchemy import Connection, pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from devpilot.core.config import load_settings
+from devpilot.db.models import Base
 
 config = context.config
 
@@ -24,7 +25,7 @@ def run_migrations_offline(url: str) -> None:
 
 
 def run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=None)
+    context.configure(connection=connection, target_metadata=Base.metadata)
     with context.begin_transaction():
         context.run_migrations()
 

@@ -4,8 +4,8 @@ An agentic engineering platform that answers questions about software repositori
 evidence: every claim is backed by file and line citations that the system verifies against
 what the agent actually read.
 
-> **Status:** early development. The API, database, frontend skeleton and CI are set up; product
-> features are next.
+> **Status:** early development. Public repositories can be connected and ingested through the
+> API; the agent and web UI are next.
 
 ## What it will do (Iteration 1 goals)
 
@@ -40,7 +40,7 @@ MCP Python SDK · Next.js · TypeScript · Tailwind · Docker Compose · GitHub 
 ## Roadmap
 
 - [x] Foundation: API skeleton, PostgreSQL and migrations, Docker Compose, frontend skeleton, CI
-- [ ] Repository ingestion from GitHub and core APIs
+- [x] Repository ingestion from GitHub and core APIs
 - [ ] MCP server with read-only repository tools
 - [ ] LangGraph agent with streamed runs and verified citations
 - [ ] Web UI and deployment
@@ -69,8 +69,20 @@ docker compose up --build -d
 docker compose exec api alembic upgrade head
 ```
 
+Set `GITHUB_TOKEN` in `.env` (a fine-grained, read-only token for public repositories). Without it
+GitHub allows only 60 requests an hour.
+
 The API runs on http://127.0.0.1:8000 (docs at `/docs`), with `/api/v1/health` and
 `/api/v1/ready`. Postgres is exposed on port 5433.
+
+Connect a repository, then check its snapshot until the status is `ready`:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/repositories \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://github.com/pallets/markupsafe"}'
+curl http://127.0.0.1:8000/api/v1/snapshots/<snapshot-id>
+```
 
 Frontend, on http://localhost:3000:
 

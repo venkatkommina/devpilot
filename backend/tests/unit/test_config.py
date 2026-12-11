@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from devpilot.core.config import ConfigurationError, load_settings
+from devpilot.core.config import ConfigurationError, Settings, load_settings
 
 VALID_URL = "postgresql+asyncpg://user:pw@localhost:5432/db"
 
@@ -12,8 +12,8 @@ def isolated_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
     workdir = tmp_path / "backend"
     workdir.mkdir()
     monkeypatch.chdir(workdir)
-    for name in ("APP_ENV", "LOG_LEVEL", "LOG_FORMAT", "CORS_ALLOWED_ORIGINS", "DATABASE_URL"):
-        monkeypatch.delenv(name, raising=False)
+    for name in Settings.model_fields:
+        monkeypatch.delenv(name.upper(), raising=False)
 
 
 def test_missing_database_url_fails_with_a_clear_message() -> None:
@@ -64,3 +64,18 @@ def test_cors_origins_are_split(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CORS_ALLOWED_ORIGINS", "http://a.test, http://b.test,")
 
     assert load_settings().cors_origins == ["http://a.test", "http://b.test"]
+
+
+@pytest.mark.parametrize("value", ["", "   "])
+def test_a_blank_github_token_counts_as_unset(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("DATABASE_URL", VALID_URL)
+    monkeypatch.setenv("GITHUB_TOKEN", value)
+
+    assert load_settings().github_token is None
+
+
+def test_github_token_is_hidden_in_repr(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", VALID_URL)
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_secret_value")
+
+    assert "ghp_secret_value" not in repr(load_settings())

@@ -1,7 +1,8 @@
 # Database schema (Iteration 1)
 
 PostgreSQL 17. Extensions: `pg_trgm` (baseline migration), `pgvector` later.
-Status: the baseline migration `0001` (`pg_trgm`) is **implemented**; all tables are **planned**.
+Status: **implemented** by migrations `0001` (`pg_trgm`) and `0002` (all tables below).
+Models are in `backend/src/devpilot/db/models.py`.
 
 Conventions: UUID primary keys (`gen_random_uuid()`) except `run_events.id` (`bigserial`);
 `timestamptz` columns in UTC; `created_at`/`updated_at` default `now()`; enums as `text` with
@@ -44,7 +45,7 @@ repositories 1─* repository_snapshots 1─* snapshot_files
 | status | text | `pending, ingesting, ready, failed` |
 | error | text null | |
 | file_count, total_bytes | int null | |
-| skipped_file_count | int null | binary/oversized/vendored |
+| skipped_file_count | int null | binary, oversized, vendored, links and special files |
 | created_at, ingested_at | timestamptz | |
 
 Index: `(repository_id, status, ingested_at DESC)` for "latest ready snapshot".
@@ -58,7 +59,7 @@ Index: `(repository_id, status, ingested_at DESC)` for "latest ready snapshot".
 | language | text null | from extension |
 | size_bytes, line_count | int | |
 | content | text | UTF-8 text only |
-| search | tsvector | `GENERATED ALWAYS AS (to_tsvector('simple', path || ' ' || content)) STORED` |
+| search | tsvector | `GENERATED ALWAYS AS (to_tsvector('simple', path \|\| ' ' \|\| left(content, 262144))) STORED` (ADR-018) |
 
 Indexes: GIN on `search`; GIN `content gin_trgm_ops`; btree `(snapshot_id, path text_pattern_ops)`
 for tree/prefix listing. Size is bounded by ingestion limits (`INGEST_MAX_*`).
@@ -127,12 +128,12 @@ Constraint: partial unique index `ON agent_runs(conversation_id) WHERE status IN
 
 | Operation | Transaction |
 |---|---|
-| Connect repository | Upsert repository + insert snapshot; commit; then start ingestion task |
+| Connect repository | Call GitHub first; then upsert repository + insert (or re-queue) snapshot; commit; then start the ingestion task |
 | Ingestion | Mark `ingesting` (commit); insert files in batches (one transaction per batch); mark `ready` (commit). On failure: delete partial files, mark `failed` |
 | Submit question | Insert user message + run in **one** transaction; start task only after commit |
 | During a run | Each event/tool-call update is its own short transaction. No transaction is held across LLM or MCP calls |
 | Finish run | Insert assistant message + set final run status and usage in one transaction |
-| Startup sweeper | Mark `queued/running` runs and `pending/ingesting` snapshots older than the process start as failed (`error_code=orphaned`) |
+| Startup sweeper | Before serving requests, fail all `queued/running` runs (`error_code=orphaned`) and `pending/ingesting` snapshots (`error` starts with `orphaned:`), deleting their partial files |
 
 ## Not in Iteration 1
 

@@ -77,7 +77,8 @@ Naming notes:
 1. `POST /repositories {url, ref?}` validates the URL (`github.com/{owner}/{name}` only).
 2. Resolve `ref` (default branch if omitted) to a commit SHA via GitHub REST.
 3. Upsert `repositories`; create `repository_snapshots(status=pending)` unless one exists for
-   that SHA (idempotent). Commit. Return 202.
+   that SHA (idempotent; a `failed` one is re-queued). Commit. Return 202, or 200 if nothing was
+   queued.
 4. Background task: stream the tarball for that SHA, read it in memory, filter files, insert
    `snapshot_files` in batches, set `status=ready` (or `failed` with an error).
 
@@ -103,7 +104,7 @@ Naming notes:
 | LLM 429/5xx | Retry with backoff (2 retries), then run fails with `error_code` |
 | Run too long | `asyncio.timeout(AGENT_RUN_TIMEOUT_SECONDS)` → `timed_out` |
 | User cancels | Task cancelled cooperatively → `cancelled` |
-| Process crash | Startup sweeper marks orphaned `queued/running` runs and `ingesting` snapshots as failed |
+| Process crash | Startup sweeper marks orphaned `queued/running` runs and `pending/ingesting` snapshots as failed |
 | Tool budget exhausted | Agent is forced to answer with the evidence it has |
 
 Known limitation: the SSE broadcaster is in-process, so the API runs as a **single instance**.
@@ -122,8 +123,9 @@ answers are rendered in a browser.
   another repository; tool output is delimited as data in prompts; per-run tool budgets. No
   consequential tools exist until human approval gating (Iteration 3).
 - **Tarball handling.** Read in memory with `tarfile`; never extracted to disk. Reject absolute
-  paths, `..` segments, symlinks, hardlinks and device files. Enforce compressed and uncompressed
-  size limits, file count and per-file size. Skip binary files.
+  paths and `..` segments (the whole archive fails); never read symlinks, hardlinks or device
+  files. Enforce compressed and uncompressed size limits and a file count. Skip binary,
+  oversized and vendored files.
 - **SSRF.** Only URLs matching `https://github.com/{owner}/{name}`; outbound calls only to
   `api.github.com` (and GitHub's codeload redirect for tarballs).
 - **XSS.** Answers may quote repository content; the frontend renders sanitized markdown with raw
