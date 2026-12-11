@@ -1,7 +1,7 @@
 # Architecture
 
-Scope: Iteration 1 (codebase intelligence). Later iterations extend this design; see
-[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Rationale for each choice: [DECISIONS.md](DECISIONS.md).
+Scope: Iteration 1 (codebase intelligence). Later iterations extend this design; see the
+[roadmap](../README.md#roadmap). Rationale for each choice: [DECISIONS.md](DECISIONS.md).
 
 ## Components
 
@@ -43,9 +43,9 @@ Both Python services are one package (`devpilot`) with two entry points, sharing
 
 ```
 devpilot/
-├── CLAUDE.md, README.md, .env.example, .gitignore, .gitattributes, .editorconfig
-├── docker-compose.yml               (Session 1)
-├── .github/workflows/ci.yml         (Session 1)
+├── README.md, .env.example, .gitignore, .gitattributes, .editorconfig
+├── docker-compose.yml
+├── .github/workflows/ci.yml
 ├── backend/
 │   ├── pyproject.toml, uv.lock, alembic.ini, Dockerfile
 │   ├── migrations/
@@ -63,7 +63,7 @@ devpilot/
 └── docs/
 ```
 
-Folders are created only by the session that fills them.
+Folders are created only when there is code to put in them.
 
 Naming notes:
 - No top-level `mcp/` folder or `devpilot/mcp/` package: it would be confused with (or, outside
@@ -142,7 +142,7 @@ Structured JSON logs with `request_id`, `run_id`, `tool_name`, latency and token
 tool-call tables double as an audit trail and the evaluation data source. OpenTelemetry and
 Langfuse are Iteration 4.
 
-## Deployment (Session 5)
+## Deployment (planned)
 
 Vercel (frontend), Render (two services: api, mcp), Supabase PostgreSQL. Use Supabase's
 **session** pooler (or `statement_cache_size=0`) because transaction-mode PgBouncer breaks

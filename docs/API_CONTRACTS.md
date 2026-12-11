@@ -1,7 +1,7 @@
 # API contracts (Iteration 1)
 
 Base path: `/api/v1`. JSON bodies. IDs are UUIDs. Timestamps are ISO 8601 UTC.
-Status: error format, request IDs and health endpoints are **implemented** (Session 1);
+Status: error format, request IDs and health endpoints are **implemented**;
 everything else is **planned**. Update this file when a contract changes.
 
 ## Conventions

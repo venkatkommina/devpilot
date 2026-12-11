@@ -1,8 +1,7 @@
 # Database schema (Iteration 1)
 
-PostgreSQL 17. Extensions: `pg_trgm` (Session 1 baseline migration), `pgvector` later.
-Status: the baseline migration `0001` (`pg_trgm`) is **implemented**; all tables are **planned**
-for Session 2.
+PostgreSQL 17. Extensions: `pg_trgm` (baseline migration), `pgvector` later.
+Status: the baseline migration `0001` (`pg_trgm`) is **implemented**; all tables are **planned**.
 
 Conventions: UUID primary keys (`gen_random_uuid()`) except `run_events.id` (`bigserial`);
 `timestamptz` columns in UTC; `created_at`/`updated_at` default `now()`; enums as `text` with

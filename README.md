@@ -19,10 +19,6 @@ what the agent actually read.
 - A live execution timeline (plan, tool calls, answer) streamed over Server-Sent Events.
 - Conversations and runs persist across sessions.
 
-Later iterations add hybrid retrieval (pgvector), human approval with checkpointing, incident
-investigation over logs/metrics/deployments, and an evaluation and observability suite. See
-[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
-
 ## Architecture
 
 ```
@@ -41,13 +37,22 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Python 3.13 · uv · FastAPI · SQLAlchemy 2.0 (async) · Alembic · PostgreSQL · LangGraph ·
 MCP Python SDK · Next.js · TypeScript · Tailwind · Docker Compose · GitHub Actions.
 
+## Roadmap
+
+- [x] Foundation: API skeleton, PostgreSQL and migrations, Docker Compose, frontend skeleton, CI
+- [ ] Repository ingestion from GitHub and core APIs
+- [ ] MCP server with read-only repository tools
+- [ ] LangGraph agent with streamed runs and verified citations
+- [ ] Web UI and deployment
+- [ ] Hybrid retrieval with pgvector, human approval with checkpointing, GitHub sign-in
+- [ ] Incident investigation over logs, metrics and deployments
+- [ ] Larger evaluation set and observability
+
 ## Documentation
 
 | Document | Contents |
 |---|---|
-| [PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | Current phase, next task, acceptance criteria |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, data flow, security, reliability |
-| [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Iterations and session-by-session plan |
 | [API_CONTRACTS.md](docs/API_CONTRACTS.md) | REST and SSE contracts |
 | [MCP_CONTRACTS.md](docs/MCP_CONTRACTS.md) | MCP tool schemas |
 | [DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | Tables, constraints, transactions |
