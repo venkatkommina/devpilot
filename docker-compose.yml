@@ -48,5 +48,33 @@ services:
       start_period: 10s
       start_interval: 1s
 
+  mcp:
+    build: ./backend
+    command: ["devpilot-mcp"]
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      MCP_SERVER_TOKEN: ${MCP_SERVER_TOKEN:?set MCP_SERVER_TOKEN in .env}
+      MCP_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:${MCP_PORT:-8001}:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=4)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+      start_interval: 1s
+
 volumes:
   postgres-data:

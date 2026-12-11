@@ -150,3 +150,43 @@ which made the insert, and so the whole ingestion, fail.
 **Consequences:** Ranked full-text search misses words late in very large files; substring search
 still finds them.
 
+---
+
+## ADR-019 — `mcp` 2.3.0, low-level server, stateless HTTP
+**Status:** accepted
+**Context:** 2.3.0 is the latest SDK. v2 replaced the v1 client and server APIs: handlers are
+passed to `Server(on_list_tools=…, on_call_tool=…)`, `mcp.Client` wraps transport and session,
+and the HTTP client is `httpx2`. The high-level `MCPServer` derives schemas from function
+signatures and shapes errors itself. The SDK's bearer auth is built around an OAuth issuer.
+**Decision:** Pin `mcp==2.3.0`. Use the low-level `Server` with Pydantic models for input and
+output schemas. Serve Streamable HTTP statelessly with JSON responses. Check the bearer token in
+a small ASGI middleware with a constant-time comparison.
+**Consequences:** Full control of schemas and error shape; no sessions to expire or to pin to one
+instance. One shared token, so no per-caller identity or scopes.
+
+## ADR-020 — Repository metadata is fetched live, not stored
+**Status:** accepted
+**Context:** `get_repo_metadata` needs license, topics, stars and language sizes, which aren't in
+the schema.
+**Decision:** Fetch them from GitHub on each call instead of adding columns.
+**Consequences:** No migration or re-ingestion, and values are current. They don't match the
+pinned commit, the tool costs two API requests, and it fails when GitHub is unavailable. Store or
+cache them if rate limits become a problem.
+
+## ADR-021 — Commit details are limited to the pinned history
+**Status:** accepted
+**Context:** `get_commit_details` takes a SHA chosen by the model. GitHub serves any commit in the
+fork network through a repository's URL, so a prompt-injected SHA could pull in content from a
+fork or from after the snapshot.
+**Decision:** Require the commit to be the snapshot commit or an ancestor of it, using the compare
+API.
+**Consequences:** One extra GitHub request per call. The injected `commit_sha` bounds everything
+the model can read.
+
+## ADR-022 — Tool errors are text content, not structured content
+**Status:** accepted
+**Context:** MCP Inspector validates `structuredContent` against the tool's `outputSchema` even
+when `isError` is true, so a structured error was replaced by a schema failure and its code lost.
+The Python SDK skips that check, so tests alone didn't show it.
+**Decision:** Errors carry `{"error": {"code", "message"}}` as JSON text only.
+**Consequences:** Works across clients; our client parses the text.

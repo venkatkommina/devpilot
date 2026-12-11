@@ -2,13 +2,14 @@ import asyncio
 import logging
 import re
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from urllib.parse import quote
 
 import httpx
-from pydantic import BaseModel, SecretStr, ValidationError
+from pydantic import BaseModel, Field, SecretStr, TypeAdapter, ValidationError
 
 API_URL = "https://api.github.com"
 API_HOST = "api.github.com"
@@ -46,6 +47,10 @@ class _Owner(BaseModel):
     login: str
 
 
+class _License(BaseModel):
+    spdx_id: str | None = None
+
+
 class RepositoryInfo(BaseModel):
     owner: _Owner
     name: str
@@ -53,6 +58,46 @@ class RepositoryInfo(BaseModel):
     description: str | None = None
     html_url: str
     private: bool
+    stargazers_count: int = 0
+    topics: list[str] = Field(default_factory=list)
+    license: _License | None = None
+
+
+# author emails are deliberately not modelled, so they can't be passed on
+class _Author(BaseModel):
+    name: str | None = None
+    date: datetime | None = None
+
+
+class _CommitData(BaseModel):
+    message: str
+    author: _Author | None = None
+
+
+class Commit(BaseModel):
+    sha: str
+    commit: _CommitData
+
+
+class CommitFile(BaseModel):
+    filename: str
+    status: str
+    additions: int
+    deletions: int
+    patch: str | None = None
+
+
+class CommitDetail(Commit):
+    files: list[CommitFile] = Field(default_factory=list)
+    has_more_files: bool = False
+
+
+class _Comparison(BaseModel):
+    status: str
+
+
+_LANGUAGES = TypeAdapter(dict[str, int])
+_COMMITS = TypeAdapter(list[Commit])
 
 
 @dataclass(frozen=True)
@@ -95,6 +140,48 @@ class GitHubClient:
             raise GitHubError("GitHub returned an unexpected commit response.")
         return sha
 
+    async def get_languages(self, owner: str, name: str) -> dict[str, int]:
+        async with self._get(f"{API_URL}/repos/{owner}/{name}/languages") as response:
+            await response.aread()
+        try:
+            return _LANGUAGES.validate_json(response.content)
+        except ValidationError:
+            raise GitHubError("GitHub returned an unexpected languages response.") from None
+
+    async def list_commits(
+        self, owner: str, name: str, sha: str, *, path: str | None, limit: int
+    ) -> list[Commit]:
+        params = {"sha": sha, "per_page": str(limit)}
+        if path:
+            params["path"] = path
+        async with self._get(f"{API_URL}/repos/{owner}/{name}/commits", params=params) as response:
+            await response.aread()
+        try:
+            return _COMMITS.validate_json(response.content)
+        except ValidationError:
+            raise GitHubError("GitHub returned an unexpected commit list response.") from None
+
+    async def get_commit(self, owner: str, name: str, sha: str) -> CommitDetail:
+        async with self._get(f"{API_URL}/repos/{owner}/{name}/commits/{sha}") as response:
+            await response.aread()
+        try:
+            detail = CommitDetail.model_validate_json(response.content)
+        except ValidationError:
+            raise GitHubError("GitHub returned an unexpected commit response.") from None
+        detail.has_more_files = "next" in response.links
+        return detail
+
+    async def is_ancestor(self, owner: str, name: str, sha: str, head: str) -> bool:
+        url = f"{API_URL}/repos/{owner}/{name}/compare/{sha}...{head}"
+        # only the first page of a comparison carries file diffs, which aren't needed here
+        async with self._get(url, params={"per_page": "1", "page": "2"}) as response:
+            await response.aread()
+        try:
+            comparison = _Comparison.model_validate_json(response.content)
+        except ValidationError:
+            raise GitHubError("GitHub returned an unexpected comparison response.") from None
+        return comparison.status in {"ahead", "identical"}
+
     async def download_tarball(self, owner: str, name: str, sha: str, *, max_bytes: int) -> bytes:
         url = f"{API_URL}/repos/{owner}/{name}/tarball/{sha}"
         too_large = ArchiveTooLargeError(f"Repository archive is larger than {max_bytes} bytes.")
@@ -113,9 +200,16 @@ class GitHubClient:
 
     @asynccontextmanager
     async def _get(
-        self, url: str, *, accept: str = "application/vnd.github+json"
+        self,
+        url: str,
+        *,
+        accept: str = "application/vnd.github+json",
+        params: Mapping[str, str] | None = None,
     ) -> AsyncIterator[httpx.Response]:
-        response = await self._send_following_redirects(httpx.URL(url), accept)
+        target = httpx.URL(url)
+        if params:
+            target = target.copy_merge_params(params)
+        response = await self._send_following_redirects(target, accept)
         try:
             yield response
         finally:
