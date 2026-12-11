@@ -7,6 +7,7 @@ from pydantic import (
     SecretStr,
     ValidationError,
     field_validator,
+    model_validator,
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -39,6 +40,7 @@ class Settings(BaseSettings):
     mcp_server_token: SecretStr | None = None
     mcp_host: str = "127.0.0.1"
     mcp_port: PositiveInt = 8001
+    mcp_embedded: bool = False
     llm_provider: Literal["anthropic", "openai", "google_genai"] = "anthropic"
     llm_model: str = ""
     anthropic_api_key: SecretStr | None = None
@@ -70,6 +72,14 @@ class Settings(BaseSettings):
     @classmethod
     def _blank_token_is_none(cls, value: SecretStr | None) -> SecretStr | None:
         return value if value and value.get_secret_value().strip() else None
+
+    @model_validator(mode="after")
+    def _production_is_closed(self) -> "Settings":
+        if self.app_env == "production" and self.devpilot_access_key is None:
+            raise ValueError("DEVPILOT_ACCESS_KEY must be set when APP_ENV=production")
+        if self.mcp_embedded and self.mcp_server_token is None:
+            raise ValueError("MCP_SERVER_TOKEN must be set when MCP_EMBEDDED is true")
+        return self
 
     @property
     def llm_api_key(self) -> SecretStr | None:

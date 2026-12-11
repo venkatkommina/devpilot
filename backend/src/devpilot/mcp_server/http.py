@@ -47,6 +47,7 @@ def create_http_app(
     sessions: async_sessionmaker[AsyncSession],
     *,
     host: str,
+    log_requests: bool = True,
 ) -> Starlette:
     async def health(request: Request) -> JSONResponse:
         try:
@@ -67,5 +68,6 @@ def create_http_app(
     )
     # the last one added is the outermost
     app.add_middleware(BearerTokenMiddleware, token=token)
-    app.add_middleware(RequestContextMiddleware)
+    if log_requests:
+        app.add_middleware(RequestContextMiddleware)
     return app

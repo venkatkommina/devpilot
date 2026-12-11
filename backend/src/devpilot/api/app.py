@@ -1,9 +1,10 @@
 import logging
 from collections.abc import AsyncIterator
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.types import Receive, Scope, Send
 
 from devpilot.agent.context import ToolClient
 from devpilot.agent.llm import create_chat_model
@@ -21,6 +22,9 @@ from devpilot.core.logging import configure_logging
 from devpilot.db.engine import create_engine
 from devpilot.db.session import create_session_factory
 from devpilot.github.client import GitHubClient
+from devpilot.mcp_server.http import create_http_app
+from devpilot.mcp_server.server import create_server
+from devpilot.mcp_server.tools import Services
 from devpilot.services.ingestion import IngestionService
 from devpilot.services.run_log import RunNotifier
 from devpilot.services.run_manager import ModelFactory, RunManager, ToolConnector
@@ -64,9 +68,22 @@ def create_app(
         except Exception as exc:
             # still start, so /ready can report the problem
             logger.warning("startup sweep failed", extra={"error": type(exc).__name__})
-        logger.info("application started", extra={"app_env": settings.app_env})
         try:
-            yield
+            async with AsyncExitStack() as stack:
+                if settings.mcp_embedded and settings.mcp_server_token is not None:
+                    mcp_app = create_http_app(
+                        create_server(Services(session_factory, github)),
+                        settings.mcp_server_token,
+                        session_factory,
+                        # a non-loopback host turns off the SDK's Host allow list, which would
+                        # reject the public hostname; the bearer token protects the endpoint
+                        host="0.0.0.0",  # noqa: S104
+                        log_requests=False,
+                    )
+                    await stack.enter_async_context(mcp_app.router.lifespan_context(mcp_app))
+                    app.state.mcp_app = mcp_app
+                logger.info("application started", extra={"app_env": settings.app_env})
+                yield
         finally:
             await run_manager.shutdown()
             await ingestion.shutdown()
@@ -92,7 +109,20 @@ def create_app(
     app.include_router(health.router, prefix=API_PREFIX)
     for router in (repositories.router, conversations.router, runs.router):
         app.include_router(router, prefix=API_PREFIX, dependencies=[Depends(require_access_key)])
+    if settings.mcp_embedded:
+        # last, so that only paths no API route claims reach it (/mcp, bearer token required)
+        app.mount("/", _EmbeddedMcp(app))
     return app
+
+
+class _EmbeddedMcp:
+    """Forwards to the MCP app that the lifespan builds, once the database is connected."""
+
+    def __init__(self, api: FastAPI) -> None:
+        self._api = api
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        await self._api.state.mcp_app(scope, receive, send)
 
 
 def _mcp_connector(settings: Settings) -> ToolConnector:
