@@ -1,8 +1,9 @@
 # API contracts (Iteration 1)
 
 Base path: `/api/v1`. JSON bodies. IDs are UUIDs. Timestamps are ISO 8601 UTC.
-Status: error format, request IDs and health endpoints are **implemented**;
-everything else is **planned**. Update this file when a contract changes.
+Status: error format, request IDs, health, repository, snapshot and conversation endpoints are
+**implemented**. Message submission, runs, SSE, access key and rate limiting are **planned**.
+Update this file when a contract changes.
 
 ## Conventions
 
@@ -16,7 +17,8 @@ everything else is **planned**. Update this file when a contract changes.
   is 1–128 characters of `A-Z a-z 0-9 . _ -`; otherwise a new one is generated.
 - **Validation errors** are 422 with `type: "/problems/validation-error"` and an `errors` list of
   `{loc, msg, type}`. Submitted values are not echoed.
-- **Pagination:** cursor-based. `?limit=20&cursor=<opaque>` → `{"items": [...], "next_cursor": "..." | null}`.
+- **Pagination:** cursor-based, newest first. `?limit=20&cursor=<opaque>` (`limit` 1–100) →
+  `{"items": [...], "next_cursor": "..." | null}`. A malformed cursor is 400 `/problems/invalid-cursor`.
 - **Auth (Iteration 1):** `X-DevPilot-Access-Key` header on all endpoints except health, when
   `DEVPILOT_ACCESS_KEY` is set. Missing/invalid → 401.
 - **Rate limiting:** 429 with `Retry-After`.
@@ -34,11 +36,22 @@ The 503 is problem+json with `type: "/problems/not-ready"` and
 ## Repositories
 
 ### `POST /repositories`
-Request: `{"url": "https://github.com/owner/name", "ref": "main"}` (`ref` optional).
+Request: `{"url": "https://github.com/owner/name", "ref": "main"}` (`ref` optional: branch, tag
+or SHA; defaults to the default branch). A trailing `/` or `.git` on the URL is accepted.
+`owner` and `name` are returned lowercase.
 
-- 202 — new snapshot created and queued.
-- 200 — snapshot for the resolved SHA already exists (idempotent).
-- 400 invalid URL · 404 repository not found or private · 422 validation · 502 GitHub error.
+- 202 — snapshot queued: either new, or a previously `failed` one being retried.
+- 200 — a `pending`, `ingesting` or `ready` snapshot for the resolved SHA already exists.
+
+| Status | `type` | When |
+|---|---|---|
+| 400 | `/problems/invalid-repository-url` | not `https://github.com/{owner}/{name}` |
+| 400 | `/problems/invalid-ref` | not a valid git ref name |
+| 404 | `/problems/github-repository-not-found` | repository missing or private |
+| 404 | `/problems/ref-not-found` | ref missing |
+| 422 | `/problems/validation-error` | body does not match the schema |
+| 502 | `/problems/github-error` | GitHub unreachable, failing or rejecting the token |
+| 502 | `/problems/github-rate-limited` | GitHub rate limit; `Retry-After` when known |
 
 ```json
 {
@@ -50,21 +63,26 @@ Request: `{"url": "https://github.com/owner/name", "ref": "main"}` (`ref` option
 ```
 
 ### `GET /repositories` · `GET /repositories/{id}` · `GET /snapshots/{id}`
-List (paginated) / detail. Repository detail includes `latest_snapshot`. Snapshot statuses:
-`pending | ingesting | ready | failed`.
+List (paginated) / detail. Repository detail includes `latest_snapshot` (the most recently
+created, whatever its status, or `null`). Snapshot statuses: `pending | ingesting | ready | failed`.
+A `failed` snapshot has a human-readable `error`; one interrupted by a restart starts with
+`orphaned:`. Missing IDs are 404.
 
 ## Conversations
 
 ### `POST /conversations`
 Request: `{"repository_id": "…"}`. Pins the latest `ready` snapshot.
 201 → `{"id", "repository_id", "snapshot_id", "commit_sha", "title": null, "created_at"}`.
-409 if the repository has no ready snapshot.
+404 `/problems/repository-not-found`; 409 `/problems/no-ready-snapshot` if the repository has no
+ready snapshot.
 
 ### `GET /conversations?repository_id=…&cursor=…`
-Paginated, newest first.
+Paginated, newest first. `repository_id` is optional. Items have the same shape as the
+`POST /conversations` response.
 
 ### `GET /conversations/{id}`
-Conversation plus messages in order:
+Conversation (including `created_at`) plus messages in order. `run_id` and `citations` are
+`null` on user messages. 404 `/problems/conversation-not-found`.
 ```json
 {"id": "…", "repository_id": "…", "snapshot_id": "…", "commit_sha": "…", "title": "…",
  "messages": [

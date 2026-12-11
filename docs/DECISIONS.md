@@ -121,3 +121,32 @@ install, and URLs use `127.0.0.1` because `localhost` is slow on Windows.
 **Decision:** JSON formatter on `logging` with a context variable for the request ID. Pure ASGI
 middleware instead of `BaseHTTPMiddleware` so SSE responses aren't buffered later.
 **Consequences:** No logging dependency.
+
+## ADR-016 — Reconnecting a failed commit retries it in place
+**Status:** accepted
+**Context:** `UNIQUE(repository_id, commit_sha)` means one snapshot per commit. Returning a failed
+one as "already exists" would make a transient GitHub error permanent.
+**Decision:** `POST /repositories` moves a `failed` snapshot back to `pending` with a conditional
+update and returns 202. Concurrency relies on the unique constraint (`ON CONFLICT DO NOTHING`)
+and that conditional update, not on application locks.
+**Consequences:** Retry needs no extra endpoint. A commit that can never ingest (too large) is
+retried each time someone asks for it. Earlier error messages are not kept.
+
+## ADR-017 — Unsafe paths fail the archive; unsupported entries are skipped
+**Status:** accepted
+**Context:** GitHub never produces absolute or `..` paths, but many ordinary repositories contain
+symlinks and binaries.
+**Decision:** A traversal or absolute path fails the whole ingestion. Links, device files,
+binaries, oversized and vendored files are skipped and counted. Total uncompressed size is capped
+on the decompressed stream, so headers and skipped files count too. Exceeding the file count fails
+the ingestion rather than silently keeping a partial repository.
+**Consequences:** Normal repositories ingest; a tampered archive is rejected entirely.
+
+## ADR-018 — Full-text index covers the first 256K characters of a file
+**Status:** accepted
+**Context:** A `tsvector` is limited to 1 MB. A 512 KB file of hyphenated identifiers exceeds it,
+which made the insert, and so the whole ingestion, fail.
+**Decision:** Generate `search` from `left(content, 262144)`. The trigram index covers all content.
+**Consequences:** Ranked full-text search misses words late in very large files; substring search
+still finds them.
+
