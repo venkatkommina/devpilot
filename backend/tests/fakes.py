@@ -1,6 +1,6 @@
 import asyncio
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator
 from typing import Any
 
 from langchain_core.language_models import BaseChatModel
@@ -30,11 +30,8 @@ def say(text: str) -> AIMessage:
     return AIMessage(content=text, usage_metadata=USAGE)
 
 
-type Step = AIMessage | Exception | Callable[[list[BaseMessage]], AIMessage] | float
-
-
 class FakeModel(BaseChatModel):
-    # a float means: hang for that many seconds
+    # a float means: hang for that many seconds; an event: wait until it is set
     script: list[Any]
     requests: list[list[BaseMessage]] = Field(default_factory=list)
 
@@ -47,11 +44,17 @@ class FakeModel(BaseChatModel):
 
     async def _next(self, messages: list[BaseMessage]) -> AIMessage:
         self.requests.append(list(messages))
+        return await self._play(messages)
+
+    async def _play(self, messages: list[BaseMessage]) -> AIMessage:
         assert self.script, "the model was called more often than scripted"
         step = self.script.pop(0)
         if isinstance(step, float):
             await asyncio.sleep(step)
-            return await self._next(messages)
+            return await self._play(messages)
+        if isinstance(step, asyncio.Event):
+            await step.wait()
+            return await self._play(messages)
         if isinstance(step, Exception):
             raise step
         if isinstance(step, AIMessage):
