@@ -5,8 +5,9 @@ services:
     name: devpilot-api
     runtime: docker
     plan: free
-    # must match the Supabase project's region; it cannot be changed after creation
-    region: oregon
+    # Supabase is in ap-southeast-2 (Sydney); Render has no Sydney region, singapore is the closest.
+    # The region cannot be changed after creation.
+    region: singapore
     rootDir: backend
     healthCheckPath: /api/v1/ready
     autoDeployTrigger: commit

@@ -213,3 +213,7 @@ corepack pnpm typecheck
 corepack pnpm test
 corepack pnpm build
 ```
+
+## License
+
+[MIT](LICENSE)
