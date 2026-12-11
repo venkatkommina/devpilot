@@ -50,6 +50,8 @@ def configure_logging(level: str, log_format: str, stream: TextIO | None = None)
     # these log full URLs or request details, which can carry tokens
     for name in ("httpx", "httpx2", "httpcore", "anthropic", "openai", "google_genai"):
         logging.getLogger(name).setLevel(logging.WARNING)
+    # warns on every request that Gemini ignores part of a tool's JSON schema
+    logging.getLogger("langchain_google_genai._function_utils").setLevel(logging.ERROR)
 
     for name in ("uvicorn", "uvicorn.error"):
         uvicorn_logger = logging.getLogger(name)

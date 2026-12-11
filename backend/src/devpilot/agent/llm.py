@@ -97,8 +97,13 @@ def is_retryable(exc: Exception) -> bool:
 
 
 async def _wait_or_raise(exc: Exception, attempt: int, delay: float) -> None:
-    # only the type: provider messages can quote parts of the API key
-    details = {"error": type(exc).__name__, "attempt": attempt + 1}
+    # never the message: providers can quote parts of the API key in it
+    status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    details = {
+        "error": type(exc).__name__,
+        "provider_status": status if isinstance(status, int) else None,
+        "attempt": attempt + 1,
+    }
     if attempt < MAX_RETRIES and is_retryable(exc):
         logger.warning("model call failed, retrying", extra=details)
         await asyncio.sleep(delay * 2**attempt)
