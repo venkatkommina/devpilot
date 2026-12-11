@@ -159,7 +159,7 @@ export function Chat({ conversation }: { conversation: ConversationDetail }) {
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
       <header className="flex flex-col gap-1">
-        <h1 className="truncate text-lg font-semibold">{conversation.title ?? "New conversation"}</h1>
+        <h1 className="truncate text-lg font-semibold">{conversation.title ?? messages.find((m) => m.role === "user")?.content ?? "New conversation"}</h1>
         <p className="text-xs text-gray-500">
           {repo ? (
             <Link href={`/repositories/${repo.id}`} className="underline">
