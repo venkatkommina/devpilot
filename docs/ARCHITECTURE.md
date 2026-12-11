@@ -1,0 +1,150 @@
+# Architecture
+
+Scope: Iteration 1 (codebase intelligence). Later iterations extend this design; see
+[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Rationale for each choice: [DECISIONS.md](DECISIONS.md).
+
+## Components
+
+```
+ Browser (Next.js on Vercel)
+   │ REST (JSON)                      ▲ SSE: run events (resumable, Last-Event-ID)
+   ▼                                  │
+┌──────────────────────── devpilot-api (FastAPI) ─────────────────────────┐
+│ routers → services ──► PostgreSQL (system of record)                     │
+│              │                                                           │
+│              ├─ IngestionService ── GitHub REST (tarball @ SHA, metadata) │
+│              │     (background task, DB-tracked status)                  │
+│              └─ RunService ── spawns asyncio task ──► LangGraph agent    │
+│                                   │  emits events → run_events table +   │
+│                                   │  in-process broadcaster → SSE        │
+│                                   ▼                                      │
+│                    LLM provider (Anthropic / OpenAI, env-configured)     │
+│                                   │ tool calls                           │
+│                    DevPilot MCP client (official SDK)                    │
+└───────────────────────────────────┼──────────────────────────────────────┘
+                                    │ MCP over Streamable HTTP (bearer token)
+┌───────────────────────────────────▼─── devpilot-mcp (MCP server) ────────┐
+│ read-only tools: metadata, tree, read_file, search  ──► PostgreSQL        │
+│                  commit history / details           ──► GitHub REST       │
+└──────────────────────────────────────────────────────────────────────────┘
+   The same server also runs over stdio for Claude Desktop / Claude Code / MCP Inspector.
+```
+
+| Component | Responsibility |
+|---|---|
+| `devpilot-api` | REST + SSE API, ingestion jobs, conversation/run lifecycle, agent execution |
+| `devpilot-mcp` | MCP server exposing read-only repository tools |
+| PostgreSQL | Repositories, snapshots, file contents + search indexes, conversations, runs, events |
+| Next.js frontend | Repository connect, chat, execution timeline, citation viewer |
+
+Both Python services are one package (`devpilot`) with two entry points, sharing models and config.
+
+## Repository layout
+
+```
+devpilot/
+├── CLAUDE.md, README.md, .env.example, .gitignore, .gitattributes, .editorconfig
+├── docker-compose.yml               (Session 1)
+├── .github/workflows/ci.yml         (Session 1)
+├── backend/
+│   ├── pyproject.toml, uv.lock, alembic.ini, Dockerfile
+│   ├── migrations/
+│   ├── src/devpilot/
+│   │   ├── core/        config, logging, errors
+│   │   ├── api/         app factory, routers, schemas, SSE
+│   │   ├── db/          engine/session, ORM models
+│   │   ├── services/    ingestion, conversations, runs
+│   │   ├── github/      REST client, tarball reader
+│   │   ├── mcp_server/  MCP server and tool implementations
+│   │   └── agent/       graph, nodes, state, prompts, mcp_client, llm factory
+│   └── tests/{unit,integration}
+├── frontend/
+├── evals/
+└── docs/
+```
+
+Folders are created only by the session that fills them.
+
+Naming notes:
+- No top-level `mcp/` folder or `devpilot/mcp/` package: it would be confused with (or, outside
+  a `src/` layout, shadow) the `mcp` SDK.
+- No "repository pattern" layer: "repository" means GitHub repository in this domain, and
+  `AsyncSession` is already the unit of work. Data access lives in `services/`.
+
+## Main flows
+
+### Connect a repository
+1. `POST /repositories {url, ref?}` validates the URL (`github.com/{owner}/{name}` only).
+2. Resolve `ref` (default branch if omitted) to a commit SHA via GitHub REST.
+3. Upsert `repositories`; create `repository_snapshots(status=pending)` unless one exists for
+   that SHA (idempotent). Commit. Return 202.
+4. Background task: stream the tarball for that SHA, read it in memory, filter files, insert
+   `snapshot_files` in batches, set `status=ready` (or `failed` with an error).
+
+### Ask a question
+1. `POST /conversations/{id}/messages` inserts the user message and an `agent_runs(status=queued)`
+   row in **one transaction**. The partial unique index rejects a second active run (409).
+2. After commit, an asyncio task runs the LangGraph agent.
+3. Each step appends a `run_events` row (short transaction) and publishes it to an in-process
+   broadcaster.
+4. `GET /runs/{id}/events` replays persisted events after `Last-Event-ID`, then streams live
+   events. Disconnecting does not stop the run.
+5. On completion the assistant message (with verified citations) and final run status are
+   written in one transaction.
+
+## Concurrency and failure handling
+
+| Situation | Handling |
+|---|---|
+| Client disconnects from SSE | Run continues; client resumes with `Last-Event-ID` |
+| Duplicate submit | `Idempotency-Key` → same run returned |
+| Second question while running | Partial unique index → 409 |
+| Tool error | Returned to the LLM as a tool error message; agent may recover |
+| LLM 429/5xx | Retry with backoff (2 retries), then run fails with `error_code` |
+| Run too long | `asyncio.timeout(AGENT_RUN_TIMEOUT_SECONDS)` → `timed_out` |
+| User cancels | Task cancelled cooperatively → `cancelled` |
+| Process crash | Startup sweeper marks orphaned `queued/running` runs and `ingesting` snapshots as failed |
+| Tool budget exhausted | Agent is forced to answer with the evidence it has |
+
+Known limitation: the SSE broadcaster is in-process, so the API runs as a **single instance**.
+Scaling out would use Postgres `LISTEN/NOTIFY` (events are already persisted).
+
+Background work uses asyncio tasks in the API process, not a queue. This is acceptable for
+Iteration 1 volumes; the trigger for a real queue is documented in [DECISIONS.md](DECISIONS.md).
+
+## Security
+
+Threat model: repositories are untrusted input, the public demo spends real LLM money, and the
+answers are rendered in a browser.
+
+- **Prompt injection.** Contained by design rather than detected: only read-only tools; no code
+  execution; the MCP client injects `repository` and `commit_sha` so the model cannot target
+  another repository; tool output is delimited as data in prompts; per-run tool budgets. No
+  consequential tools exist until human approval gating (Iteration 3).
+- **Tarball handling.** Read in memory with `tarfile`; never extracted to disk. Reject absolute
+  paths, `..` segments, symlinks, hardlinks and device files. Enforce compressed and uncompressed
+  size limits, file count and per-file size. Skip binary files.
+- **SSRF.** Only URLs matching `https://github.com/{owner}/{name}`; outbound calls only to
+  `api.github.com` (and GitHub's codeload redirect for tarballs).
+- **XSS.** Answers may quote repository content; the frontend renders sanitized markdown with raw
+  HTML disabled.
+- **Secrets.** LLM keys, GitHub token and MCP token are server-side environment variables only.
+  The GitHub token is fine-grained, read-only, public repositories only. Logs redact secrets and
+  `Authorization` headers.
+- **Cost and abuse.** `X-DevPilot-Access-Key` gate, per-IP rate limit, daily token budget,
+  per-run tool-call and time caps, token usage recorded per run.
+- **MCP server.** Requires a bearer token over HTTP; not intended to be public.
+- **Privacy.** Commit author emails are not stored or shown.
+
+## Observability (Iteration 1)
+
+Structured JSON logs with `request_id`, `run_id`, `tool_name`, latency and token counts. Run and
+tool-call tables double as an audit trail and the evaluation data source. OpenTelemetry and
+Langfuse are Iteration 4.
+
+## Deployment (Session 5)
+
+Vercel (frontend), Render (two services: api, mcp), Supabase PostgreSQL. Use Supabase's
+**session** pooler (or `statement_cache_size=0`) because transaction-mode PgBouncer breaks
+asyncpg prepared statements. Fallback if two services are too costly: mount the MCP ASGI app
+inside the API at `/mcp` and point `MCP_SERVER_URL` at it (still real MCP over HTTP).
