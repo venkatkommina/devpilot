@@ -4,8 +4,8 @@ An agentic engineering platform that answers questions about software repositori
 evidence: every claim is backed by file and line citations that the system verifies against
 what the agent actually read.
 
-> **Status:** architecture and planning complete; **feature development has not started.**
-> See [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+> **Status:** early development. The API, database, frontend skeleton and CI are set up; product
+> features are next.
 
 ## What it will do (Iteration 1 goals)
 
@@ -54,21 +54,66 @@ MCP Python SDK · Next.js · TypeScript · Tailwind · Docker Compose · GitHub 
 | [AGENT_DESIGN.md](docs/AGENT_DESIGN.md) | LangGraph state and workflow |
 | [DECISIONS.md](docs/DECISIONS.md) | Architecture decision records |
 
-## Prerequisites
+## Running locally
 
-| Tool | Needed by | Install (Windows) |
-|---|---|---|
-| Git | now | installed |
-| Python 3.13 | Session 1 | managed by uv |
-| uv | Session 1 | `winget install --id=astral-sh.uv -e` |
-| Node.js 22 LTS | Session 1 | installed |
-| pnpm | Session 1 | `corepack enable pnpm` |
-| Docker Desktop | Session 1 | installed |
-| GitHub CLI (logged in) | pushing | `gh auth login` |
-| GitHub fine-grained PAT (read-only, public repos) | Session 2 | GitHub settings |
-| Anthropic and/or OpenAI API key | Session 4 | provider console |
-| Supabase, Render, Vercel accounts | Session 5 | — |
+You need [uv](https://docs.astral.sh/uv/), Node.js 22 and Docker.
 
-Copy `.env.example` to `.env` and fill in values locally. Never commit `.env`.
+```bash
+cp .env.example .env
+docker compose up --build -d
+docker compose exec api alembic upgrade head
+```
 
-Setup and run commands will be added in Session 1.
+The API runs on http://127.0.0.1:8000 (docs at `/docs`), with `/api/v1/health` and
+`/api/v1/ready`. Postgres is exposed on port 5433.
+
+Frontend, on http://localhost:3000:
+
+```bash
+cd frontend
+corepack pnpm install
+corepack pnpm dev
+```
+
+Logs and shutdown:
+
+```bash
+docker compose logs -f api
+docker compose logs -f postgres
+docker compose down        # add -v to wipe the database
+```
+
+## Development
+
+Backend (from `backend/`):
+
+```bash
+uv sync
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy src
+uv run pytest              # integration tests need the compose Postgres running
+```
+
+To run the API outside Docker with reload:
+
+```bash
+docker compose stop api
+uv run uvicorn devpilot.api.app:create_app --factory --reload --no-access-log
+```
+
+Migrations:
+
+```bash
+uv run alembic upgrade head
+uv run alembic revision -m "message"
+```
+
+Frontend (from `frontend/`):
+
+```bash
+corepack pnpm lint
+corepack pnpm typecheck
+corepack pnpm test
+corepack pnpm build
+```

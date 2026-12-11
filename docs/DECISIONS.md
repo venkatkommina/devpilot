@@ -108,3 +108,16 @@ usage stored per run. User accounts (GitHub OAuth) in Iteration 2.
 Iteration 4.
 **Consequences:** Regressions in Sessions 4–5 are measurable; Iteration 2 retrieval changes can
 be compared against a baseline.
+
+## ADR-014 — Toolchain versions
+**Status:** accepted (Session 1)
+**Decision:** pnpm 10 (pnpm 12 doesn't start under Node 22's Corepack) and ESLint 9
+(`eslint-config-next` doesn't support 10 yet). Postgres is published on 5433 to avoid a local
+install, and URLs use `127.0.0.1` because `localhost` is slow on Windows.
+**Consequences:** Move to ESLint 10 once the Next.js config supports it.
+
+## ADR-015 — Standard-library logging, pure ASGI middleware
+**Status:** accepted (Session 1)
+**Decision:** JSON formatter on `logging` with a context variable for the request ID. Pure ASGI
+middleware instead of `BaseHTTPMiddleware` so SSE responses aren't buffered later.
+**Consequences:** No logging dependency.

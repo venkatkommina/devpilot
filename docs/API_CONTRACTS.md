@@ -1,7 +1,8 @@
 # API contracts (Iteration 1)
 
 Base path: `/api/v1`. JSON bodies. IDs are UUIDs. Timestamps are ISO 8601 UTC.
-Status: **planned** — nothing is implemented yet. Update this file when a contract changes.
+Status: error format, request IDs and health endpoints are **implemented** (Session 1);
+everything else is **planned**. Update this file when a contract changes.
 
 ## Conventions
 
@@ -11,7 +12,10 @@ Status: **planned** — nothing is implemented yet. Update this file when a cont
    "status": 409, "detail": "Conversation 3f... already has a running agent run.",
    "instance": "/api/v1/conversations/3f.../messages", "request_id": "b1c2..."}
   ```
-- **Request ID:** every response carries `X-Request-ID` (echoed if the client sent one).
+- **Request ID:** every response carries `X-Request-ID`. A client-supplied value is echoed if it
+  is 1–128 characters of `A-Z a-z 0-9 . _ -`; otherwise a new one is generated.
+- **Validation errors** are 422 with `type: "/problems/validation-error"` and an `errors` list of
+  `{loc, msg, type}`. Submitted values are not echoed.
 - **Pagination:** cursor-based. `?limit=20&cursor=<opaque>` → `{"items": [...], "next_cursor": "..." | null}`.
 - **Auth (Iteration 1):** `X-DevPilot-Access-Key` header on all endpoints except health, when
   `DEVPILOT_ACCESS_KEY` is set. Missing/invalid → 401.
@@ -23,6 +27,9 @@ Status: **planned** — nothing is implemented yet. Update this file when a cont
 |---|---|---|
 | GET | `/health` | 200 `{"status": "ok"}` — process is alive |
 | GET | `/ready` | 200 `{"status": "ready", "checks": {"database": "ok"}}`; 503 if a dependency fails |
+
+The 503 is problem+json with `type: "/problems/not-ready"` and
+`"checks": {"database": "unavailable"}`.
 
 ## Repositories
 
