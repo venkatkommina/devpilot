@@ -296,3 +296,27 @@ the proxies', so visitors shared a limit; with 3, ten requests with a different 
 `X-Forwarded-For` each were still counted as one client. An API read takes about 1.1 s while the
 health check takes 0.2 s, most likely from database round trips between regions; moving the
 database next to the API should reduce that.
+
+## ADR-031 — GitHub sign-in handled by the API, with server-side sessions
+**Status:** accepted, not yet implemented (supersedes ADR-028 once it is)
+**Context:** One shared access key shows everyone all data and can't be revoked per person. The
+UI and API are on unrelated domains, so a session cookie would be third-party.
+**Decision:** The API runs the GitHub OAuth web flow (OAuth App, no scopes, `state` and PKCE),
+discards the token and keeps an opaque session in Postgres behind a `__Host-`, HTTP-only, `Lax`
+cookie that lasts 7 days. The API moves to `devpilot-api.venkatbuilds.tech`. Unsafe requests need
+a listed `Origin` and `X-DevPilot-CSRF`. An allowlist of numeric GitHub ids is checked on every
+request. `AUTH_MODE` is `github`, `none` (local and tests) or, until cut-over is stable, `key`.
+**Consequences:** Sessions can be revoked and there is no signing key. Each request costs one
+more query. The token exchange is the only call to `github.com`. Details in
+[AUTH_DESIGN.md](AUTH_DESIGN.md).
+
+## ADR-032 — Conversations are per user; ingested repositories are shared
+**Status:** accepted, not yet implemented
+**Context:** Questions and answers are private to whoever asked. Repositories are public code, and
+ingesting one per user would waste storage.
+**Decision:** `conversations.user_id` is the only ownership column; messages, runs and events are
+owned through it, and another user's id is a 404. Repositories and snapshots are shared. Existing
+conversations go to the owner. Budgets are 500,000 tokens per user per UTC day under a global
+1,000,000, with at most 2 active runs per user.
+**Consequences:** Allowed users can see which repositories others connected. Usage is summed from
+runs, so deleting conversations would need a separate usage record first.

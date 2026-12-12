@@ -1,6 +1,6 @@
 # Design: GitHub sign-in and per-user data
 
-**Status:** proposed, waiting for approval. Nothing here is implemented.
+**Status:** approved (ADR-031, ADR-032). Nothing here is implemented yet.
 **Date:** 2026-12-12
 
 ## Summary
@@ -60,9 +60,8 @@ keeps using the server's `GITHUB_TOKEN`.
 - The allowlist is `ALLOWED_GITHUB_IDS`, numeric user ids. A username can be renamed and then
   registered by someone else; an id can't. An empty list in `github` mode stops startup.
 
-This needs one change to a security rule in `CLAUDE.md`: "only `api.github.com` is called" must
-also allow the token exchange at `https://github.com/login/oauth/access_token` (fixed URL,
-redirects not followed).
+The `CLAUDE.md` rule "only `api.github.com` is called" now has one exception: the token exchange
+at `https://github.com/login/oauth/access_token` (fixed URL, redirects not followed).
 
 ## 3. Sessions
 
@@ -142,10 +141,10 @@ An older image can't start once the database has a newer revision (`start.sh` ru
 
 ## 6. Limits
 
-| Limit | Setting | Proposed |
+| Limit | Setting | Value |
 |---|---|---|
-| All users, per UTC day | `DAILY_TOKEN_BUDGET` | 500,000 (as now) |
-| One user, per UTC day | `USER_DAILY_TOKEN_BUDGET` | 200,000 (about 5–8 questions) |
+| All users, per UTC day | `DAILY_TOKEN_BUDGET` | 1,000,000 |
+| One user, per UTC day | `USER_DAILY_TOKEN_BUDGET` | 500,000 (about 13–20 questions) |
 | Active runs per user | `MAX_ACTIVE_RUNS_PER_USER` | 2 |
 | Connect + ask per user, per minute | `RATE_LIMIT_PER_MINUTE` | 10 |
 | `/auth/github/*` per IP, per minute | same setting, separate counter | 10 |
@@ -157,6 +156,9 @@ An older image can't start once the database has a newer revision (`start.sh` ru
 - Usage is summed from the user's runs. If conversations can ever be deleted, usage must move to
   its own table first.
 - Rate limits stay in memory (ADR-027).
+- At the global cap, model spend is about $0.14 a day with mostly input tokens, $0.50 at most.
+- `render.yaml` still sets `DAILY_TOKEN_BUDGET` to 500000, and a blueprint sync writes that back
+  over the dashboard. Change it there with milestone C.
 - Ingestion costs no tokens but does use database storage. The allowlist is the control for now.
 
 ## 7. What replaces the access key
@@ -196,8 +198,6 @@ No fake-login endpoint. The real flow is checked by hand with a separate local O
 
 ## 9. Rollout
 
-0. Merge the two Session 5 commits still on `session-5/close-iteration-1` (the proxy count in
-   `render.yaml` and production findings), so a deploy can't revert the setting.
 1. **Domain**, still on the access key: add it, point the UI at it, measure the proxy count.
 2. Deploy the API with `0003` and the new code, `AUTH_MODE=key`.
 3. Deploy the UI. (API first: a credentialed request needs the API's new CORS header.)
@@ -213,9 +213,9 @@ No fake-login endpoint. The real flow is checked by hand with a separate local O
 Type secrets straight into the dashboards or your local `.env`. Never paste them into chat.
 
 1. **Supabase** (worth doing now, before the rest): DevPilot doesn't use the Data API, so turn it
-   off (Integrations → Data API). On existing projects, tables in `public` can be reachable through
-   it with the project's anon key, which would include today's conversations and the new `users`
-   and `sessions` tables. Your project's current setting has not been checked.
+   off (Integrations → Data API → Enable Data API, then Save). It was on when this was approved.
+   On existing projects, tables in `public` can be reachable through it with the project's anon
+   key, which would include today's conversations and the new `users` and `sessions` tables.
 2. **Render** → `devpilot-api` → Settings → Custom Domains: add `devpilot-api.venkatbuilds.tech`.
    Check the workspace hasn't already used both included domains.
 3. **DNS**: CNAME `devpilot-api` → `devpilot-api-qmc1.onrender.com`; no AAAA record. If the domain
@@ -246,8 +246,7 @@ Type secrets straight into the dashboards or your local `.env`. Never paste them
 
 A is small and independent. B, C and D are one session each. Don't enable `github` mode before C.
 
-On approval, record in `DECISIONS.md`: a new ADR for sign-in and sessions (superseding ADR-028)
-and one for ownership and limits.
+Recorded in `DECISIONS.md` as ADR-031 (sign-in and sessions) and ADR-032 (ownership and limits).
 
 ## 12. Alternatives considered
 
@@ -261,16 +260,17 @@ and one for ownership and limits.
 | `Origin` + custom header | Per-session CSRF token | Enough with exact origins and no state to sync; a token can be added later |
 | Ids in an environment variable | Allowlist table | A handful of users, no admin UI |
 
-## 13. Questions for you
+## 13. Answers to the open questions
 
-1. Hostname: `devpilot-api.venkatbuilds.tech` (suggested, leaves `api.` free for other projects)
-   or `api.venkatbuilds.tech`?
-2. Are 200,000 tokens per user and 500,000 overall right? Should your own limit be higher?
-3. Existing conversations: give them to you (suggested) or delete them?
-4. Who goes on the allowlist at first?
-5. Is a shared repository list acceptable (section 5)?
-6. Keep `AUTH_MODE=none` for local development (suggested), or require GitHub sign-in locally too?
-7. OK to amend the GitHub host rule in `CLAUDE.md` (section 2)?
+| Question | Decision |
+|---|---|
+| Hostname | `devpilot-api.venkatbuilds.tech` |
+| Token budgets | 500,000 per user per day, 1,000,000 overall |
+| Existing conversations | Assigned to the owner (`0004`) |
+| Allowlist | Two accounts: the owner and one more |
+| Shared repository list | Accepted |
+| Local development | `AUTH_MODE=none`, no sign-in |
+| GitHub host rule | `CLAUDE.md` amended for the token exchange |
 
 ## Sources
 
