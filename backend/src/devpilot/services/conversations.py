@@ -2,7 +2,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import Select, select
+from sqlalchemy import ColumnElement, Select, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from devpilot.core.errors import AppError
@@ -27,8 +27,10 @@ class ConversationSummary:
     created_at: datetime
 
 
+# `owner_id` is the signed-in user, or None in the modes without users, which see everything.
+# It has no default, so that no call can forget it.
 async def create_conversation(
-    session: AsyncSession, repository_id: uuid.UUID
+    session: AsyncSession, repository_id: uuid.UUID, *, owner_id: uuid.UUID | None
 ) -> ConversationSummary:
     async with session.begin():
         await get_repository(session, repository_id)
@@ -48,7 +50,9 @@ async def create_conversation(
                 "Repository not ready",
                 "The repository has no successfully ingested snapshot yet.",
             )
-        conversation = Conversation(repository_id=repository_id, snapshot_id=snapshot.id)
+        conversation = Conversation(
+            repository_id=repository_id, snapshot_id=snapshot.id, user_id=owner_id
+        )
         session.add(conversation)
         await session.flush()
     return _summary(conversation, snapshot.commit_sha)
@@ -57,11 +61,12 @@ async def create_conversation(
 async def list_conversations(
     session: AsyncSession,
     *,
+    owner_id: uuid.UUID | None,
     repository_id: uuid.UUID | None,
     limit: int,
     cursor: str | None,
 ) -> Page[ConversationSummary]:
-    query = _with_commit_sha()
+    query = _with_commit_sha().where(owned_by(owner_id))
     if repository_id is not None:
         query = query.where(Conversation.repository_id == repository_id)
     query = newest_first(
@@ -73,9 +78,9 @@ async def list_conversations(
 
 
 async def get_conversation(
-    session: AsyncSession, conversation_id: uuid.UUID
+    session: AsyncSession, conversation_id: uuid.UUID, *, owner_id: uuid.UUID | None
 ) -> tuple[ConversationSummary, list[Message], AgentRun | None]:
-    query = _with_commit_sha().where(Conversation.id == conversation_id)
+    query = _with_commit_sha().where(Conversation.id == conversation_id, owned_by(owner_id))
     row = (await session.execute(query)).one_or_none()
     if row is None:
         raise AppError(
@@ -93,6 +98,10 @@ async def get_conversation(
         .limit(1)
     )
     return _summary(*row), list(messages), latest_run
+
+
+def owned_by(owner_id: uuid.UUID | None) -> ColumnElement[bool]:
+    return true() if owner_id is None else Conversation.user_id == owner_id
 
 
 def _with_commit_sha() -> Select[Conversation, str]:

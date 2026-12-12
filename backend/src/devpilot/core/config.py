@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     web_app_url: str = ""
     session_ttl_days: PositiveInt = 7
     daily_token_budget: PositiveInt = 2_000_000
+    # these two apply to signed-in users only
+    user_daily_token_budget: PositiveInt = 500_000
+    max_active_runs_per_user: PositiveInt = 2
     rate_limit_per_minute: PositiveInt = 10
     trusted_proxy_count: NonNegativeInt = 0
     sse_heartbeat_seconds: PositiveFloat = 15

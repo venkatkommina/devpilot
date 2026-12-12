@@ -1,6 +1,7 @@
 import math
 import secrets
 import time
+import uuid
 from collections import deque
 from collections.abc import Callable
 
@@ -64,8 +65,12 @@ def client_ip(request: Request, trusted_proxies: int) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def rate_limit(request: Request, settings: SettingsDep) -> None:
-    _hit(request.app.state.rate_limiter, client_ip(request, settings.trusted_proxy_count))
+def limit_requests(request: Request, settings: Settings, user_id: uuid.UUID | None) -> None:
+    # a signed-in user has their own allowance wherever they are; otherwise it's per address
+    client = (
+        client_ip(request, settings.trusted_proxy_count) if user_id is None else f"user:{user_id}"
+    )
+    _hit(request.app.state.rate_limiter, client)
 
 
 def auth_rate_limit(request: Request, settings: SettingsDep) -> None:

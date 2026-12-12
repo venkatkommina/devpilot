@@ -1,12 +1,13 @@
 """Who is asking. Depending on AUTH_MODE: nobody in particular, or a signed-in GitHub user."""
 
+import uuid
 from typing import Annotated
 
 from fastapi import Depends, Request, Security
 from fastapi.security import APIKeyHeader
 
 from devpilot.api.dependencies import SettingsDep
-from devpilot.api.security import ACCESS_KEY_HEADER, check_access_key
+from devpilot.api.security import ACCESS_KEY_HEADER, check_access_key, limit_requests
 from devpilot.core.config import Settings
 from devpilot.core.errors import AppError
 from devpilot.services.auth import CurrentUser, find_user
@@ -53,6 +54,18 @@ async def authenticate(
 
 
 UserDep = Annotated[CurrentUser | None, Depends(authenticate)]
+
+
+def owner_id(user: UserDep) -> uuid.UUID | None:
+    """Whose conversations the request may see. None, without sign-in, means all of them."""
+    return None if user is None else user.id
+
+
+OwnerDep = Annotated[uuid.UUID | None, Depends(owner_id)]
+
+
+def rate_limit(request: Request, settings: SettingsDep, owner: OwnerDep) -> None:
+    limit_requests(request, settings, owner)
 
 
 def check_csrf(request: Request, settings: Settings) -> None:
