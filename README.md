@@ -111,6 +111,13 @@ curl -N http://127.0.0.1:8000/api/v1/runs/<run-id>/events
 
 The last command streams the plan, each tool call and the answer as it is written.
 
+### Sign in with GitHub (API only so far)
+
+`AUTH_MODE=github` replaces the access key with GitHub sign-in and gives each user their own
+conversations and limits. The settings are in [.env.example](.env.example) and the design in
+[AUTH_DESIGN.md](docs/AUTH_DESIGN.md). The web UI has no sign-in button yet, so leave the mode
+unset to use it.
+
 ### Evaluation
 
 Ten questions about a pinned repository, scored on citations, cost and latency. It calls the real

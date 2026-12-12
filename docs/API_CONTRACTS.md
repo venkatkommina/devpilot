@@ -1,4 +1,4 @@
-# API contracts (Iteration 1)
+# API contracts
 
 Base path: `/api/v1`. JSON bodies. IDs are UUIDs. Timestamps are ISO 8601 UTC.
 Status: **implemented**. Update this file when a contract changes.
@@ -17,15 +17,45 @@ Status: **implemented**. Update this file when a contract changes.
   `{loc, msg, type}`. Submitted values are not echoed.
 - **Pagination:** cursor-based, newest first. `?limit=20&cursor=<opaque>` (`limit` 1–100) →
   `{"items": [...], "next_cursor": "..." | null}`. A malformed cursor is 400 `/problems/invalid-cursor`.
-- **CORS:** allowed origins come from `CORS_ALLOWED_ORIGINS`. `X-Request-ID` and `Retry-After` are
-  exposed to browsers.
-- **Auth (Iteration 1):** `X-DevPilot-Access-Key` header on all endpoints except `/health` and
-  `/ready`, when `DEVPILOT_ACCESS_KEY` is set. Missing/invalid → 401
-  `/problems/invalid-access-key`.
+- **CORS:** allowed origins come from `CORS_ALLOWED_ORIGINS` (`*` is refused), with credentials
+  allowed. Methods `GET` and `POST`; request headers `Content-Type`, `Idempotency-Key`,
+  `Last-Event-ID`, `X-Request-ID`, `X-DevPilot-CSRF`, `X-DevPilot-Access-Key`. `X-Request-ID` and
+  `Retry-After` are exposed to browsers.
+- **Auth:** set by `AUTH_MODE`; `/health` and `/ready` never need it. Unset, it is `key` when
+  `DEVPILOT_ACCESS_KEY` is set and `none` otherwise.
+
+  | Mode | Every other endpoint needs |
+  |---|---|
+  | `none` | nothing. Refused when `APP_ENV=production` |
+  | `key` | `X-DevPilot-Access-Key`, else 401 `/problems/invalid-access-key` |
+  | `github` | a session cookie, else 401 `/problems/not-signed-in`. The access key is ignored |
+
+- **CSRF** (`github` mode): every `POST` needs an `Origin` listed in `CORS_ALLOWED_ORIGINS` and
+  `X-DevPilot-CSRF: 1`, else 403 `/problems/csrf-rejected`.
+- **Ownership** (`github` mode): conversations and their messages, runs and events belong to the
+  user who created them. Another user's id is a 404, the same as a missing one, and lists only
+  return your own. Repositories and snapshots are shared.
 - **Rate limiting:** `POST /repositories` and `POST /conversations/{id}/messages` share a limit of
-  `RATE_LIMIT_PER_MINUTE` (default 10) per client IP. Over it → 429 `/problems/rate-limited` with
-  `Retry-After`. The IP is the connecting address, or, with `TRUSTED_PROXY_COUNT=n`, the n-th
-  entry from the right of `X-Forwarded-For`.
+  `RATE_LIMIT_PER_MINUTE` (default 10) per signed-in user, or per client IP without sign-in.
+  `/auth/github/*` has its own limit of the same size per IP. Over it → 429
+  `/problems/rate-limited` with `Retry-After`. The IP is the connecting address, or, with
+  `TRUSTED_PROXY_COUNT=n`, the n-th entry from the right of `X-Forwarded-For`.
+
+## Sign-in
+
+These routes exist only in `github` mode. The cookie is `__Host-devpilot_session` in production
+and `devpilot_session` elsewhere; `HttpOnly`, `SameSite=Lax`, valid for `SESSION_TTL_DAYS` (7)
+from sign-in.
+
+| Method | Path | Response |
+|---|---|---|
+| GET | `/auth/github/login?next=/path` | 302 to GitHub. `next` must be a path on the web app, else `/` |
+| GET | `/auth/github/callback` | 303 to `WEB_APP_URL` + `next`, with the session cookie |
+| GET | `/auth/me` | 200 `{"id", "login"}`; 401 `/problems/not-signed-in` |
+| POST | `/auth/logout` | 204, also without a session. Needs the CSRF headers |
+
+A sign-in that fails goes to `WEB_APP_URL/?auth_error=` with `expired` (no matching sign-in in
+progress), `not_allowed` (not in `ALLOWED_GITHUB_IDS`) or `github_error`.
 
 ## Health
 
@@ -113,8 +143,10 @@ content differs.
 |---|---|---|
 | 404 | `/problems/conversation-not-found` | |
 | 409 | `/problems/run-already-active` | the conversation has a queued or running run |
-| 429 | `/problems/rate-limited` | per-IP limit |
+| 429 | `/problems/rate-limited` | per-user or per-IP limit |
 | 429 | `/problems/daily-budget-exhausted` | tokens used by today's runs (UTC) reached `DAILY_TOKEN_BUDGET`; `Retry-After` is the time to midnight UTC |
+| 429 | `/problems/user-budget-exhausted` | your runs today reached `USER_DAILY_TOKEN_BUDGET` (`github` mode); same `Retry-After` |
+| 429 | `/problems/too-many-active-runs` | you have `MAX_ACTIVE_RUNS_PER_USER` runs queued or running (`github` mode) |
 | 503 | `/problems/llm-not-configured` | no model or API key configured |
 
 ## Runs
@@ -145,7 +177,9 @@ crashed).
 - Comment heartbeat (`: ping`) after 15 s without an event. Stream closes after a terminal event,
   or at once if the client already has it.
 - Disconnecting has no effect on the run.
-- Browser clients use `fetch` streaming (EventSource cannot send the access-key header).
+- Browser clients use `fetch` streaming: EventSource cannot send the access-key header. With
+  sign-in the request needs `credentials: "include"`. A stream already open when the session
+  ends runs on until the run does.
 
 Frame format:
 ```

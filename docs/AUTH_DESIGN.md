@@ -1,6 +1,7 @@
 # Design: GitHub sign-in and per-user data
 
-**Status:** approved (ADR-031, ADR-032). Nothing here is implemented yet.
+**Status:** approved (ADR-031, ADR-032). The API side (milestones B and C) is implemented and not
+yet enabled; the UI (D) and cleanup (E) are not started.
 **Date:** 2026-12-12
 
 ## Summary
@@ -167,11 +168,12 @@ An older image can't start once the database has a newer revision (`start.sh` ru
 
 | Mode | Use |
 |---|---|
-| `none` | Local and tests only; everything belongs to one built-in local user. Refused in production. |
+| `none` | Local and tests only; no users, everything is visible. Refused in production. |
 | `key` | Today's behaviour. Temporary, for rollout and rollback. |
 | `github` | Sign-in. The access-key header is ignored, so a shared key can't bypass ownership. |
 
-`none` keeps "clone and run" and the eval runner working without an OAuth app. At cleanup, `key`,
+`none` keeps "clone and run" and the eval runner working without an OAuth app. `0004` will need a
+built-in local user for it to own what it creates. At cleanup, `key`,
 `DEVPILOT_ACCESS_KEY`, the access gate and the tab storage are deleted.
 
 The `/auth` routes exist only in `github` mode. One UI build handles both `key` and `github`: a 401 `invalid-access-key` shows the key form, and a

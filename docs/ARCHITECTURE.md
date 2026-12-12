@@ -128,14 +128,18 @@ answers are rendered in a browser.
   files. Enforce compressed and uncompressed size limits and a file count. Skip binary,
   oversized and vendored files.
 - **SSRF.** Only URLs matching `https://github.com/{owner}/{name}`; outbound calls only to
-  `api.github.com` (and GitHub's codeload redirect for tarballs).
+  `api.github.com` (and GitHub's codeload redirect for tarballs). The one exception is the
+  sign-in token exchange with `github.com/login/oauth/access_token`.
 - **XSS.** Answers may quote repository content; the frontend renders sanitized markdown with raw
   HTML disabled.
 - **Secrets.** LLM keys, GitHub token and MCP token are server-side environment variables only.
   The GitHub token is fine-grained, read-only, public repositories only. Logs redact secrets and
   `Authorization` headers.
-- **Cost and abuse.** `X-DevPilot-Access-Key` gate, per-IP rate limit, daily token budget,
-  per-run tool-call and time caps, token usage recorded per run.
+- **Who can use it.** A shared `X-DevPilot-Access-Key`, or GitHub sign-in with an allowlist,
+  server-side sessions, CSRF checks and per-user conversations (`AUTH_MODE`,
+  [AUTH_DESIGN.md](AUTH_DESIGN.md)).
+- **Cost and abuse.** Rate limit, global and per-user daily token budgets, a cap on active runs
+  per user, per-run tool-call and time caps, token usage recorded per run.
 - **MCP server.** Requires a bearer token over HTTP; not intended to be public.
 - **Privacy.** Commit author emails are not stored or shown.
 
