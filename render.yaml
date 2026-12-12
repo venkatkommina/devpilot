@@ -34,7 +34,7 @@ services:
       - key: RATE_LIMIT_PER_MINUTE
         value: "10"
       - key: TRUSTED_PROXY_COUNT
-        value: "1"
+        value: "3"
       - key: DATABASE_URL
         sync: false
       - key: DEVPILOT_ACCESS_KEY
