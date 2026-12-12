@@ -11,6 +11,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    LargeBinary,
     MetaData,
     Text,
     UniqueConstraint,
@@ -83,6 +84,33 @@ def _created_at() -> Mapped[datetime]:
 
 def _updated_at() -> Mapped[datetime]:
     return mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = (UniqueConstraint("github_id"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    # the numeric id, because a login can be renamed and then taken by someone else
+    github_id: Mapped[int] = mapped_column(BigInteger)
+    login: Mapped[str]
+    created_at: Mapped[datetime] = _created_at()
+    last_login_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class AuthSession(Base):
+    __tablename__ = "sessions"
+    __table_args__ = (
+        UniqueConstraint("token_hash"),
+        Index("ix_sessions_user_id", "user_id"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    # SHA-256 of the cookie value, so a leaked table can't be used to sign in
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = _created_at()
+    expires_at: Mapped[datetime]
 
 
 class Repository(Base):
@@ -165,8 +193,18 @@ class SnapshotFile(Base):
 
 class Conversation(Base):
     __tablename__ = "conversations"
+    __table_args__ = (
+        Index(
+            "ix_conversations_user_id_created_at",
+            "user_id",
+            text("created_at DESC"),
+            text("id DESC"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
+    # empty for rows made before sign-in, or without it
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     repository_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("repositories.id"))
     snapshot_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("repository_snapshots.id"))
     title: Mapped[str | None]

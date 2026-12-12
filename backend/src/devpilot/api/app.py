@@ -9,19 +9,21 @@ from starlette.types import Receive, Scope, Send
 from devpilot.agent.context import ToolClient
 from devpilot.agent.llm import create_chat_model
 from devpilot.agent.mcp_client import McpUnavailableError, RepositoryContext, connect
+from devpilot.api.auth import CSRF_HEADER, authenticate
 from devpilot.api.middleware import (
     REQUEST_ID_HEADER,
     RequestContextMiddleware,
     UnhandledErrorMiddleware,
 )
-from devpilot.api.routers import conversations, health, repositories, runs
-from devpilot.api.security import RateLimiter, require_access_key
+from devpilot.api.routers import auth, conversations, health, repositories, runs
+from devpilot.api.security import ACCESS_KEY_HEADER, RateLimiter
 from devpilot.core.config import Settings, load_settings
 from devpilot.core.errors import register_exception_handlers
 from devpilot.core.logging import configure_logging
 from devpilot.db.engine import create_engine
 from devpilot.db.session import create_session_factory
 from devpilot.github.client import GitHubClient
+from devpilot.github.oauth import GitHubOAuth
 from devpilot.mcp_server.http import create_http_app
 from devpilot.mcp_server.server import create_server
 from devpilot.mcp_server.tools import Services
@@ -31,6 +33,15 @@ from devpilot.services.run_manager import ModelFactory, RunManager, ToolConnecto
 from devpilot.services.sweeper import sweep_orphaned_work
 
 API_PREFIX = "/api/v1"
+# named rather than "*", which browsers take literally on requests that carry cookies
+ALLOWED_HEADERS = [
+    "Content-Type",
+    "Idempotency-Key",
+    "Last-Event-ID",
+    REQUEST_ID_HEADER,
+    CSRF_HEADER,
+    ACCESS_KEY_HEADER,
+]
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +74,12 @@ def create_app(
         app.state.ingestion = ingestion
         app.state.notifier = notifier
         app.state.runs = run_manager
+        oauth = None
+        if settings.resolved_auth_mode == "github" and settings.github_oauth_client_secret:
+            oauth = GitHubOAuth(
+                settings.github_oauth_client_id, settings.github_oauth_client_secret
+            )
+            app.state.oauth = oauth
         try:
             await sweep_orphaned_work(session_factory)
         except Exception as exc:
@@ -88,11 +105,14 @@ def create_app(
             await run_manager.shutdown()
             await ingestion.shutdown()
             await github.aclose()
+            if oauth:
+                await oauth.aclose()
             await engine.dispose()
 
     app = FastAPI(title="DevPilot API", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute)
+    app.state.auth_limiter = RateLimiter(settings.rate_limit_per_minute)
     register_exception_handlers(app)
 
     # order matters: the last one added is the outermost
@@ -100,15 +120,18 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_credentials=True,
+        allow_methods=["GET", "POST"],
+        allow_headers=ALLOWED_HEADERS,
         expose_headers=[REQUEST_ID_HEADER, "Retry-After"],
     )
     app.add_middleware(RequestContextMiddleware)
 
     app.include_router(health.router, prefix=API_PREFIX)
     for router in (repositories.router, conversations.router, runs.router):
-        app.include_router(router, prefix=API_PREFIX, dependencies=[Depends(require_access_key)])
+        app.include_router(router, prefix=API_PREFIX, dependencies=[Depends(authenticate)])
+    if settings.resolved_auth_mode == "github":
+        app.include_router(auth.router, prefix=API_PREFIX)
     if settings.mcp_embedded:
         # last, so that only paths no API route claims reach it (/mcp, bearer token required)
         app.mount("/", _EmbeddedMcp(app))

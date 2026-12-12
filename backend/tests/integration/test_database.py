@@ -25,7 +25,7 @@ def test_migrations_upgrade_and_downgrade(database_url: str) -> None:
     command.upgrade(config, "head")
     assert "pg_trgm" in installed_extensions(database_url)
     assert asyncio.run(fetch_values(database_url, "SELECT version_num FROM alembic_version")) == [
-        "0002"
+        "0003"
     ]
 
     command.downgrade(config, "base")

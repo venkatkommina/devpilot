@@ -1,4 +1,5 @@
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import (
     NonNegativeInt,
@@ -12,6 +13,8 @@ from pydantic import (
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DATABASE_URL_SCHEME = "postgresql+asyncpg://"
+
+AuthMode = Literal["none", "key", "github"]
 
 
 class ConfigurationError(RuntimeError):
@@ -49,6 +52,14 @@ class Settings(BaseSettings):
     agent_max_tool_calls: PositiveInt = 25
     agent_run_timeout_seconds: PositiveFloat = 120
     devpilot_access_key: SecretStr | None = None
+    # unset means "key" when an access key is configured and "none" otherwise
+    auth_mode: AuthMode | None = None
+    github_oauth_client_id: str = ""
+    github_oauth_client_secret: SecretStr | None = None
+    allowed_github_ids: str = ""
+    public_api_url: str = ""
+    web_app_url: str = ""
+    session_ttl_days: PositiveInt = 7
     daily_token_budget: PositiveInt = 2_000_000
     rate_limit_per_minute: PositiveInt = 10
     trusted_proxy_count: NonNegativeInt = 0
@@ -68,18 +79,83 @@ class Settings(BaseSettings):
         "openai_api_key",
         "google_api_key",
         "devpilot_access_key",
+        "github_oauth_client_secret",
     )
     @classmethod
     def _blank_token_is_none(cls, value: SecretStr | None) -> SecretStr | None:
         return value if value and value.get_secret_value().strip() else None
 
+    @field_validator("auth_mode", mode="before")
+    @classmethod
+    def _blank_mode_is_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("public_api_url", "web_app_url")
+    @classmethod
+    def _require_origin(cls, value: str) -> str:
+        value = value.strip().rstrip("/")
+        parts = urlsplit(value)
+        if value and (
+            parts.scheme not in ("http", "https")
+            or not parts.netloc
+            or parts.path
+            or parts.query
+            or parts.fragment
+        ):
+            raise ValueError("must look like https://host, with no path")
+        return value
+
+    @field_validator("allowed_github_ids")
+    @classmethod
+    def _require_numeric_ids(cls, value: str) -> str:
+        if any(not part.strip().isdecimal() for part in value.split(",") if part.strip()):
+            raise ValueError("must be a comma separated list of numeric GitHub user ids")
+        return value
+
     @model_validator(mode="after")
-    def _production_is_closed(self) -> "Settings":
-        if self.app_env == "production" and self.devpilot_access_key is None:
-            raise ValueError("DEVPILOT_ACCESS_KEY must be set when APP_ENV=production")
+    def _access_is_configured(self) -> "Settings":
+        if "*" in self.cors_origins:
+            raise ValueError("CORS_ALLOWED_ORIGINS must list origins, not *")
+        production = self.app_env == "production"
+        if production and self.auth_mode == "none":
+            raise ValueError("AUTH_MODE=none is not allowed when APP_ENV=production")
+        if self.devpilot_access_key is None:
+            if self.auth_mode == "key":
+                raise ValueError("DEVPILOT_ACCESS_KEY must be set when AUTH_MODE=key")
+            if production and self.auth_mode is None:
+                raise ValueError("DEVPILOT_ACCESS_KEY must be set when APP_ENV=production")
+        if self.auth_mode == "github":
+            self._check_sign_in_settings()
         if self.mcp_embedded and self.mcp_server_token is None:
             raise ValueError("MCP_SERVER_TOKEN must be set when MCP_EMBEDDED is true")
         return self
+
+    def _check_sign_in_settings(self) -> None:
+        required = {
+            "GITHUB_OAUTH_CLIENT_ID": self.github_oauth_client_id,
+            "GITHUB_OAUTH_CLIENT_SECRET": self.github_oauth_client_secret,
+            "ALLOWED_GITHUB_IDS": self.github_allowlist,
+            "PUBLIC_API_URL": self.public_api_url,
+            "WEB_APP_URL": self.web_app_url,
+        }
+        if missing := [name for name, value in required.items() if not value]:
+            raise ValueError(f"AUTH_MODE=github also needs: {', '.join(missing)}")
+        if self.web_app_url not in self.cors_origins:
+            raise ValueError("CORS_ALLOWED_ORIGINS must include WEB_APP_URL")
+        if self.app_env == "production" and not all(
+            url.startswith("https://") for url in (self.public_api_url, self.web_app_url)
+        ):
+            raise ValueError("PUBLIC_API_URL and WEB_APP_URL must use https in production")
+
+    @property
+    def resolved_auth_mode(self) -> AuthMode:
+        if self.auth_mode is not None:
+            return self.auth_mode
+        return "key" if self.devpilot_access_key is not None else "none"
+
+    @property
+    def github_allowlist(self) -> frozenset[int]:
+        return frozenset(int(part) for part in self.allowed_github_ids.split(",") if part.strip())
 
     @property
     def llm_api_key(self) -> SecretStr | None:
@@ -92,7 +168,8 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins(self) -> list[str]:
-        return [origin.strip() for origin in self.cors_allowed_origins.split(",") if origin.strip()]
+        origins = (origin.strip().rstrip("/") for origin in self.cors_allowed_origins.split(","))
+        return [origin for origin in origins if origin]
 
 
 def load_settings() -> Settings:
