@@ -290,3 +290,9 @@ The database is Supabase through the session pooler (port 5432, user `postgres.<
 startup sweeper marks them `orphaned` and the UI says so. The first request after 15 idle minutes
 takes about a minute. Supabase pauses a free project after a week of inactivity. Uvicorn closes open
 event streams 20 s after SIGTERM, inside Render's 30 s shutdown window.
+
+Measured on the live service: `TRUSTED_PROXY_COUNT` must be 3. With 1 the address taken was one of
+the proxies', so visitors shared a limit; with 3, ten requests with a different forged
+`X-Forwarded-For` each were still counted as one client. An API read takes about 1.1 s while the
+health check takes 0.2 s, most likely from database round trips between regions; moving the
+database next to the API should reduce that.

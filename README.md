@@ -4,8 +4,10 @@ An agentic engineering platform that answers questions about software repositori
 evidence: every claim is backed by file and line citations that the system verifies against
 what the agent actually read.
 
-> **Status:** Iteration 1 is feature complete: web UI, API, agent and MCP server. Deployment is
-> described below.
+> **Status:** Iteration 1 is complete and deployed: web UI, API, agent and MCP server.
+>
+> **Demo:** [devpilot.venkatbuilds.tech](https://devpilot.venkatbuilds.tech). It is private and asks
+> for an access key.
 
 ![Live timeline](docs/screenshots/timeline.jpg)
 
@@ -167,12 +169,19 @@ Free tiers: Vercel (frontend), Render (API, with the MCP server inside it), Supa
 lists the secrets to enter in the Render dashboard. Choices and trade-offs:
 [ADR-028 to ADR-030](docs/DECISIONS.md).
 
+Two settings depend on where it runs. `CORS_ALLOWED_ORIGINS` must list every origin the page is
+served from, custom domains included. `TRUSTED_PROXY_COUNT` is 3 on Render; with 1 all visitors
+share one rate limit.
+
 ## Known limitations
 
 - Ingestion and runs are in-process tasks. A restart, deploy or free-tier spin-down ends them; the UI
   shows the run as interrupted and the question can be asked again.
 - The first request after 15 idle minutes takes about a minute on Render's free tier.
 - One API instance: the event notifier and the rate limit are in memory.
+- The hosted demo is slow to load: an API read takes about a second and a tool call 1-2 s, against
+  well under 0.1 s for a tool call locally. The likely cause is that the API and the
+  database are in different regions.
 - The access key is shared and sits in the tab's session storage. Anyone with it can spend the daily
   token budget. There are no user accounts yet.
 - A verified citation means the cited lines were read in that run, not that they support the claim.
