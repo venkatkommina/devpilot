@@ -46,6 +46,11 @@
   --bad-soft: #fcebea;
 }
 
+/* no default palette: components can only use the tokens */
+@theme {
+  --color-*: initial;
+}
+
 @theme inline {
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
