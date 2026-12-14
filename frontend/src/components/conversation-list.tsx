@@ -26,12 +26,17 @@ export function ConversationList({
   if (items.length === 0) return <Empty>No conversations yet.</Empty>;
   return (
     <>
-      <ul className="divide-y divide-gray-200 rounded border border-gray-200">
+      <ul className="divide-y divide-line">
         {items.map((conversation) => (
           <li key={conversation.id}>
-            <Link href={`/conversations/${conversation.id}`} className="flex flex-col gap-0.5 p-3 hover:bg-gray-50">
-              <span className="truncate text-sm font-medium">{conversation.title ?? "Untitled conversation"}</span>
-              <span className="text-xs text-gray-500">
+            <Link
+              href={`/conversations/${conversation.id}`}
+              className="-mx-3 flex flex-col gap-1 rounded-lg px-3 py-3 hover:bg-subtle"
+            >
+              <span className="line-clamp-2 text-sm font-medium wrap-anywhere">
+                {conversation.title ?? "Untitled conversation"}
+              </span>
+              <span className="text-xs text-muted wrap-anywhere">
                 {repoLabels?.get(conversation.repository_id) && `${repoLabels.get(conversation.repository_id)} · `}
                 <code>{conversation.commit_sha.slice(0, 7)}</code> ·{" "}
                 {new Date(conversation.created_at).toLocaleString()}
@@ -42,7 +47,7 @@ export function ConversationList({
       </ul>
       {moreError ? <ErrorNotice error={moreError} onRetry={onLoadMore} /> : null}
       {hasMore && (
-        <button onClick={onLoadMore} disabled={loadingMore} className="self-start text-sm underline disabled:opacity-50">
+        <button onClick={onLoadMore} disabled={loadingMore} className="text-action self-start text-sm disabled:opacity-50">
           {loadingMore ? "Loading…" : "Show more"}
         </button>
       )}

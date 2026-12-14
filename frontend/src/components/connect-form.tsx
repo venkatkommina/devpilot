@@ -33,22 +33,25 @@ export function ConnectForm() {
         <input
           aria-label="GitHub repository URL"
           placeholder="https://github.com/owner/name"
+          inputMode="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           value={url}
           onChange={(event) => setUrl(event.target.value)}
-          className="min-w-0 flex-1 rounded border border-gray-300 px-3 py-2 text-sm"
+          className="field min-w-0 sm:flex-1"
         />
         <input
           aria-label="Branch, tag or commit (optional)"
           placeholder="branch, tag or SHA (optional)"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           value={ref}
           onChange={(event) => setRef(event.target.value)}
-          className="rounded border border-gray-300 px-3 py-2 text-sm sm:w-56"
+          className="field min-w-0 sm:w-64"
         />
-        <button
-          type="submit"
-          disabled={busy || !url.trim()}
-          className="rounded bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
-        >
+        <button type="submit" disabled={busy || !url.trim()} className="btn btn-primary">
           {busy ? "Connecting…" : "Connect"}
         </button>
       </div>
