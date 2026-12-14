@@ -111,12 +111,13 @@ curl -N http://127.0.0.1:8000/api/v1/runs/<run-id>/events
 
 The last command streams the plan, each tool call and the answer as it is written.
 
-### Sign in with GitHub (API only so far)
+### Sign in with GitHub
 
 `AUTH_MODE=github` replaces the access key with GitHub sign-in and gives each user their own
-conversations and limits. The settings are in [.env.example](.env.example) and the design in
-[AUTH_DESIGN.md](docs/AUTH_DESIGN.md). The web UI has no sign-in button yet, so leave the mode
-unset to use it.
+conversations and limits. To try it locally, create a GitHub OAuth App with the callback
+`http://localhost:8000/api/v1/auth/github/callback`, fill in the sign-in settings from
+[.env.example](.env.example), and open the web UI as `localhost`, not `127.0.0.1`. The design is in
+[AUTH_DESIGN.md](docs/AUTH_DESIGN.md).
 
 ### Evaluation
 
@@ -147,8 +148,8 @@ npx @modelcontextprotocol/inspector uv run --directory backend devpilot-mcp --st
 
 ### Web UI
 
-On http://localhost:3000. If `DEVPILOT_ACCESS_KEY` is set, the page asks for it and keeps it in
-that tab only.
+On http://localhost:3000. The page follows the API's `AUTH_MODE`: with `key` it asks for the access
+key and keeps it in that tab only; with `github` it offers sign-in and shows who is signed in.
 
 ```bash
 cd frontend
@@ -156,7 +157,7 @@ corepack pnpm install
 corepack pnpm dev
 ```
 
-The API address comes from `NEXT_PUBLIC_API_BASE_URL` (default `http://127.0.0.1:8000`). It is
+The API address comes from `NEXT_PUBLIC_API_BASE_URL` (default `http://localhost:8000`). It is
 public by nature, so never put a secret in a `NEXT_PUBLIC_` variable. `CORS_ALLOWED_ORIGINS` must
 include the page's origin.
 
@@ -189,8 +190,8 @@ share one rate limit.
 - The hosted demo is slow to load: an API read takes about a second and a tool call 1-2 s, against
   well under 0.1 s for a tool call locally. The likely cause is that the API and the
   database are in different regions.
-- The access key is shared and sits in the tab's session storage. Anyone with it can spend the daily
-  token budget. There are no user accounts yet.
+- The hosted demo still uses a shared access key, kept in the tab's session storage: anyone with it
+  can spend the daily token budget. GitHub sign-in is built but not switched on there.
 - A verified citation means the cited lines were read in that run, not that they support the claim.
 - `/mcp` on the hosted API is public and protected only by its bearer token.
 - Search has no stemming or embeddings, and only text files up to the ingestion limits are indexed.

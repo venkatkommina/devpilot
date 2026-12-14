@@ -298,7 +298,7 @@ health check takes 0.2 s, most likely from database round trips between regions;
 database next to the API should reduce that.
 
 ## ADR-031 — GitHub sign-in handled by the API, with server-side sessions
-**Status:** accepted; implemented in the API, not yet enabled (supersedes ADR-028 once it is)
+**Status:** accepted; implemented, not yet enabled in production (supersedes ADR-028 once it is)
 **Context:** One shared access key shows everyone all data and can't be revoked per person. The
 UI and API are on unrelated domains, so a session cookie would be third-party.
 **Decision:** The API runs the GitHub OAuth web flow (OAuth App, no scopes, `state` and PKCE),
@@ -311,7 +311,7 @@ more query. The token exchange is the only call to `github.com`. Details in
 [AUTH_DESIGN.md](AUTH_DESIGN.md).
 
 ## ADR-032 — Conversations are per user; ingested repositories are shared
-**Status:** accepted; implemented in the API, not yet enabled
+**Status:** accepted; implemented, not yet enabled in production
 **Context:** Questions and answers are private to whoever asked. Repositories are public code, and
 ingesting one per user would waste storage.
 **Decision:** `conversations.user_id` is the only ownership column; messages, runs and events are

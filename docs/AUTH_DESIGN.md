@@ -1,7 +1,7 @@
 # Design: GitHub sign-in and per-user data
 
-**Status:** approved (ADR-031, ADR-032). The API side (milestones B and C) is implemented and not
-yet enabled; the UI (D) and cleanup (E) are not started.
+**Status:** approved (ADR-031, ADR-032). The API and UI (milestones B, C and D) are implemented;
+production is not on `github` yet. Cleanup (E) follows the cut-over.
 **Date:** 2026-12-12
 
 ## Summary

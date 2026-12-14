@@ -152,7 +152,7 @@ Langfuse are Iteration 4.
 ## Deployment
 
 ```
-Vercel (Next.js, static client)  --fetch + SSE, access key header-->  Render: devpilot-api (Docker)
+Vercel (Next.js, static client)  --fetch + SSE, key or session cookie-->  Render: devpilot-api (Docker)
                                                                        |- REST, SSE, agent
                                                                        |- /mcp (bearer token), same process
                                                                        '--> Supabase Postgres (session pooler)
