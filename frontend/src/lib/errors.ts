@@ -1,7 +1,10 @@
 export type ErrorKind =
   | "invalid-access-key"
+  | "not-signed-in"
   | "rate-limited"
   | "daily-budget-exhausted"
+  | "user-budget-exhausted"
+  | "too-many-active-runs"
   | "run-already-active"
   | "network"
   | "other";
@@ -22,8 +25,11 @@ export class ApiError extends Error {
     if (this.status === 0) return "network";
     const known: ErrorKind[] = [
       "invalid-access-key",
+      "not-signed-in",
       "rate-limited",
       "daily-budget-exhausted",
+      "user-budget-exhausted",
+      "too-many-active-runs",
       "run-already-active",
     ];
     return known.find((kind) => this.type === `/problems/${kind}`) ?? "other";
@@ -54,6 +60,8 @@ export function describeError(error: unknown): Notice {
       };
     case "invalid-access-key":
       return { title: "Access key not accepted", message: "Enter a valid access key." };
+    case "not-signed-in":
+      return { title: "Signed out", message: "Sign in again to continue." };
     case "rate-limited":
       return {
         title: "Too many requests",
@@ -63,6 +71,16 @@ export function describeError(error: unknown): Notice {
       return {
         title: "Daily budget used up",
         message: `This demo's daily model budget is spent. It resets in ${wait(error.retryAfter)} (midnight UTC).`,
+      };
+    case "user-budget-exhausted":
+      return {
+        title: "Your daily budget is used up",
+        message: `You've used your tokens for today. They reset in ${wait(error.retryAfter)} (midnight UTC).`,
+      };
+    case "too-many-active-runs":
+      return {
+        title: "Too many questions running",
+        message: "Wait for one of your questions to finish, or cancel it, before asking another.",
       };
     case "run-already-active":
       return {
