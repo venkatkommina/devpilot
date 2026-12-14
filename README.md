@@ -6,8 +6,8 @@ what the agent actually read.
 
 > **Status:** Iteration 1 is complete and deployed: web UI, API, agent and MCP server.
 >
-> **Demo:** [devpilot.venkatbuilds.tech](https://devpilot.venkatbuilds.tech). It is private and asks
-> for an access key.
+> **Demo:** [devpilot.venkatbuilds.tech](https://devpilot.venkatbuilds.tech). It is private: sign in
+> with an allowed GitHub account.
 
 ![Live timeline](docs/screenshots/timeline.jpg)
 
@@ -98,8 +98,8 @@ curl http://127.0.0.1:8000/api/v1/snapshots/<snapshot-id>
 ### Asking a question
 
 Set `LLM_PROVIDER` (`anthropic`, `openai` or `google_genai`), `LLM_MODEL` and that provider's API
-key in `.env`, then restart with `docker compose up -d`. If `DEVPILOT_ACCESS_KEY` is set, add
-`-H "X-DevPilot-Access-Key: <key>"` to every request.
+key in `.env`, then restart with `docker compose up -d`. These commands assume `AUTH_MODE` is unset
+(no sign-in).
 
 ```bash
 curl -X POST http://127.0.0.1:8000/api/v1/conversations \
@@ -113,8 +113,10 @@ The last command streams the plan, each tool call and the answer as it is writte
 
 ### Sign in with GitHub
 
-`AUTH_MODE=github` replaces the access key with GitHub sign-in and gives each user their own
-conversations and limits. To try it locally, create a GitHub OAuth App with the callback
+Without `AUTH_MODE` there are no users and anyone who can reach the API may use it, so production
+refuses to start that way. `AUTH_MODE=github` requires GitHub sign-in, limited to
+`ALLOWED_GITHUB_IDS`, and gives each user their own conversations and limits. To try it locally,
+create a GitHub OAuth App with the callback
 `http://localhost:8000/api/v1/auth/github/callback`, fill in the sign-in settings from
 [.env.example](.env.example), and open the web UI as `localhost`, not `127.0.0.1`. The design is in
 [AUTH_DESIGN.md](docs/AUTH_DESIGN.md).
@@ -122,7 +124,7 @@ conversations and limits. To try it locally, create a GitHub OAuth App with the 
 ### Evaluation
 
 Ten questions about a pinned repository, scored on citations, cost and latency. It calls the real
-model, so it costs money:
+model, so it costs money, and the API must run without `AUTH_MODE`:
 
 ```bash
 uv run --project backend python evals/run.py
@@ -148,8 +150,8 @@ npx @modelcontextprotocol/inspector uv run --directory backend devpilot-mcp --st
 
 ### Web UI
 
-On http://localhost:3000. The page follows the API's `AUTH_MODE`: with `key` it asks for the access
-key and keeps it in that tab only; with `github` it offers sign-in and shows who is signed in.
+On http://localhost:3000. When the API requires sign-in the page offers it and shows who is signed
+in.
 
 ```bash
 cd frontend
@@ -190,8 +192,7 @@ share one rate limit.
 - The hosted demo is slow to load: an API read takes about a second and a tool call 1-2 s, against
   well under 0.1 s for a tool call locally. The likely cause is that the API and the
   database are in different regions.
-- The hosted demo still uses a shared access key, kept in the tab's session storage: anyone with it
-  can spend the daily token budget. GitHub sign-in is built but not switched on there.
+- Access is an allowlist of GitHub accounts set by the operator; there is no self-service sign-up.
 - A verified citation means the cited lines were read in that run, not that they support the claim.
 - `/mcp` on the hosted API is public and protected only by its bearer token.
 - Search has no stemming or embeddings, and only text files up to the ingestion limits are indexed.

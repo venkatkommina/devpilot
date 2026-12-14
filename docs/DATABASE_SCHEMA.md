@@ -1,8 +1,8 @@
 # Database schema
 
 PostgreSQL 17. Extensions: `pg_trgm` (baseline migration), `pgvector` later.
-Status: **implemented** by migrations `0001` (`pg_trgm`), `0002` (the Iteration 1 tables) and
-`0003` (users, sessions and `conversations.user_id`).
+Status: **implemented** by migrations `0001` (`pg_trgm`), `0002` (the Iteration 1 tables), `0003`
+(users, sessions and `conversations.user_id`) and `0004` (every conversation has an owner).
 Models are in `backend/src/devpilot/db/models.py`.
 
 Conventions: UUID primary keys (`gen_random_uuid()`) except `run_events.id` (`bigserial`);
@@ -32,7 +32,7 @@ Sign-in adds `users 1─* sessions` and `users 1─* conversations`.
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid PK | |
-| github_id | bigint | unique; the allowlist is checked against it |
+| github_id | bigint | unique; the allowlist is checked against it. 0 is the stand-in `local` user that owns what is made without sign-in |
 | login | text | updated at each sign-in |
 | created_at, last_login_at | timestamptz | |
 
@@ -87,7 +87,7 @@ for tree/prefix listing. Size is bounded by ingestion limits (`INGEST_MAX_*`).
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid PK | |
-| user_id | uuid FK → users, null | owner; indexed `(user_id, created_at DESC, id DESC)`. Null when made without sign-in, and hidden in `github` mode |
+| user_id | uuid FK → users | owner; indexed `(user_id, created_at DESC, id DESC)` |
 | repository_id | uuid FK | |
 | snapshot_id | uuid FK | pinned at creation |
 | title | text null | derived from the first question |

@@ -13,6 +13,7 @@ from devpilot.db.models import (
     RepositorySnapshot,
     SnapshotStatus,
 )
+from devpilot.services.auth import local_user_id
 from devpilot.services.pagination import Page, newest_first, next_cursor
 from devpilot.services.repositories import get_repository
 
@@ -51,7 +52,9 @@ async def create_conversation(
                 "The repository has no successfully ingested snapshot yet.",
             )
         conversation = Conversation(
-            repository_id=repository_id, snapshot_id=snapshot.id, user_id=owner_id
+            repository_id=repository_id,
+            snapshot_id=snapshot.id,
+            user_id=owner_id or await local_user_id(session),
         )
         session.add(conversation)
         await session.flush()

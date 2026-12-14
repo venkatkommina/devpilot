@@ -34,14 +34,13 @@ def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_reads_dotenv_from_the_parent_directory(tmp_path: Path) -> None:
     (tmp_path / ".env").write_text(
-        f"APP_ENV=production   # inline comment\nDATABASE_URL={VALID_URL}\n"
-        "DEVPILOT_ACCESS_KEY=k\nUNRELATED=1\n",
+        f"APP_ENV=test   # inline comment\nDATABASE_URL={VALID_URL}\nUNRELATED=1\n",
         encoding="utf-8",
     )
 
     settings = load_settings()
 
-    assert settings.app_env == "production"
+    assert settings.app_env == "test"
     assert settings.database_url.get_secret_value() == VALID_URL
 
 
@@ -82,21 +81,6 @@ def test_github_token_is_hidden_in_repr(monkeypatch: pytest.MonkeyPatch) -> None
     assert "ghp_secret_value" not in repr(load_settings())
 
 
-def test_production_refuses_to_start_without_an_access_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DATABASE_URL", VALID_URL)
-    monkeypatch.setenv("APP_ENV", "production")
-
-    with pytest.raises(ConfigurationError, match="DEVPILOT_ACCESS_KEY must be set"):
-        load_settings()
-
-    monkeypatch.setenv("DEVPILOT_ACCESS_KEY", "   ")
-    with pytest.raises(ConfigurationError, match="DEVPILOT_ACCESS_KEY must be set"):
-        load_settings()
-
-    monkeypatch.setenv("DEVPILOT_ACCESS_KEY", "k")
-    assert load_settings().app_env == "production"
-
-
 def test_an_embedded_mcp_server_needs_a_token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", VALID_URL)
     monkeypatch.setenv("MCP_EMBEDDED", "true")
@@ -126,7 +110,7 @@ def test_sign_in_settings_are_read(monkeypatch: pytest.MonkeyPatch) -> None:
 
     settings = load_settings()
 
-    assert settings.resolved_auth_mode == "github"
+    assert settings.auth_mode == "github"
     assert settings.github_allowlist == {101, 202}
     assert settings.public_api_url == "https://api.example.test"
     assert settings.cors_origins == ["https://ui.example.test"]
@@ -170,34 +154,36 @@ def test_unsafe_sign_in_settings_stop_startup(
         load_settings()
 
 
-@pytest.mark.parametrize(
-    ("values", "mode"),
-    [
-        ({}, "none"),
-        ({"AUTH_MODE": ""}, "none"),
-        ({"DEVPILOT_ACCESS_KEY": "k"}, "key"),
-        ({"DEVPILOT_ACCESS_KEY": "k", "AUTH_MODE": "none"}, "none"),
-    ],
-)
-def test_the_auth_mode_follows_the_access_key_unless_set(
-    monkeypatch: pytest.MonkeyPatch, values: dict[str, str], mode: str
+@pytest.mark.parametrize("values", [{}, {"AUTH_MODE": ""}, {"DEVPILOT_ACCESS_KEY": "old"}])
+def test_without_a_mode_there_is_no_sign_in(
+    monkeypatch: pytest.MonkeyPatch, values: dict[str, str]
 ) -> None:
     configure(monkeypatch, values)
 
-    assert load_settings().resolved_auth_mode == mode
+    assert load_settings().auth_mode == "none"
 
 
-def test_key_mode_needs_a_key(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_removed_access_key_mode_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     configure(monkeypatch, {"AUTH_MODE": "key"})
 
-    with pytest.raises(ConfigurationError, match="DEVPILOT_ACCESS_KEY must be set"):
+    with pytest.raises(ConfigurationError, match="AUTH_MODE"):
         load_settings()
 
 
-def test_production_cannot_be_left_open(monkeypatch: pytest.MonkeyPatch) -> None:
-    configure(
-        monkeypatch, {"APP_ENV": "production", "AUTH_MODE": "none", "DEVPILOT_ACCESS_KEY": "k"}
-    )
+@pytest.mark.parametrize("values", [{}, {"AUTH_MODE": "none"}])
+def test_production_cannot_be_left_open(
+    monkeypatch: pytest.MonkeyPatch, values: dict[str, str]
+) -> None:
+    configure(monkeypatch, {"APP_ENV": "production", **values})
 
-    with pytest.raises(ConfigurationError, match="AUTH_MODE=none is not allowed"):
+    with pytest.raises(ConfigurationError, match="AUTH_MODE must be github"):
         load_settings()
+
+
+@pytest.mark.parametrize(("value", "owner"), [("", None), ("0", 0), ("101", 101)])
+def test_the_owner_of_old_conversations_is_optional(
+    monkeypatch: pytest.MonkeyPatch, value: str, owner: int | None
+) -> None:
+    configure(monkeypatch, {"OWNER_GITHUB_ID": value})
+
+    assert load_settings().owner_github_id == owner

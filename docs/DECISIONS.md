@@ -99,7 +99,8 @@ with unverified citations; it cannot read other repositories or take actions.
 ## ADR-012 — Cost controls from Iteration 1
 **Status:** accepted
 **Decision:** Access-key header, per-IP rate limit, daily token budget, per-run caps, token
-usage stored per run. User accounts (GitHub OAuth) in Iteration 2.
+usage stored per run. User accounts (GitHub OAuth) in Iteration 2; they replaced the access key
+(ADR-031).
 **Consequences:** The public demo cannot run up unbounded LLM cost.
 
 ## ADR-013 — Evaluation starts in Iteration 1
@@ -250,7 +251,7 @@ check.
 ---
 
 ## ADR-028 — The browser talks to the API directly; the access key lives in the tab
-**Status:** accepted
+**Status:** access key superseded by ADR-031; the browser still calls the API directly
 **Context:** The demo is gated by `X-DevPilot-Access-Key`, and `NEXT_PUBLIC_` variables are inlined
 into the public bundle, so the key can't be configured in the frontend. A Next.js proxy that adds the
 key would keep it server-side, but long SSE streams would then run through Vercel functions and
@@ -271,7 +272,8 @@ would exceed the free hours, need a public MCP URL, and a cold MCP service could
 **Decision:** `MCP_EMBEDDED=true` mounts the same MCP ASGI app in the API, behind its own bearer
 token, and the agent still connects to it over Streamable HTTP (`MCP_SERVER_URL` is the API's own
 loopback address). Compose keeps the separate `mcp` service. `APP_ENV=production` refuses to start
-without `DEVPILOT_ACCESS_KEY`, and an embedded server refuses to start without its token.
+without `DEVPILOT_ACCESS_KEY` (since ADR-031: without `AUTH_MODE=github`), and an embedded server
+refuses to start without its token.
 **Consequences:** One free service, one cold start. `/mcp` is reachable from the internet and is
 protected only by the token, with no rate limit. Paths no API route claims return 401 without the
 token. Tool code, auth and the protocol boundary are unchanged.
@@ -298,25 +300,26 @@ health check takes 0.2 s, most likely from database round trips between regions;
 database next to the API should reduce that.
 
 ## ADR-031 — GitHub sign-in handled by the API, with server-side sessions
-**Status:** accepted; implemented, not yet enabled in production (supersedes ADR-028 once it is)
+**Status:** accepted (supersedes the access key of ADR-028)
 **Context:** One shared access key shows everyone all data and can't be revoked per person. The
 UI and API are on unrelated domains, so a session cookie would be third-party.
 **Decision:** The API runs the GitHub OAuth web flow (OAuth App, no scopes, `state` and PKCE),
 discards the token and keeps an opaque session in Postgres behind a `__Host-`, HTTP-only, `Lax`
 cookie that lasts 7 days. The API moves to `devpilot-api.venkatbuilds.tech`. Unsafe requests need
 a listed `Origin` and `X-DevPilot-CSRF`. An allowlist of numeric GitHub ids is checked on every
-request. `AUTH_MODE` is `github`, `none` (local and tests) or, until cut-over is stable, `key`.
+request. `AUTH_MODE` is `github` or `none` (local and tests).
 **Consequences:** Sessions can be revoked and there is no signing key. Each request costs one
 more query. The token exchange is the only call to `github.com`. Details in
 [AUTH_DESIGN.md](AUTH_DESIGN.md).
 
 ## ADR-032 — Conversations are per user; ingested repositories are shared
-**Status:** accepted; implemented, not yet enabled in production
+**Status:** accepted
 **Context:** Questions and answers are private to whoever asked. Repositories are public code, and
 ingesting one per user would waste storage.
 **Decision:** `conversations.user_id` is the only ownership column; messages, runs and events are
 owned through it, and another user's id is a 404. Repositories and snapshots are shared. Existing
-conversations go to the owner. Budgets are 500,000 tokens per user per UTC day under a global
+conversations go to the owner (migration `0004`); what is made without sign-in belongs to a
+stand-in user with GitHub id 0. Budgets are 500,000 tokens per user per UTC day under a global
 1,000,000, with at most 2 active runs per user.
 **Consequences:** Allowed users can see which repositories others connected. Usage is summed from
 runs, so deleting conversations would need a separate usage record first.

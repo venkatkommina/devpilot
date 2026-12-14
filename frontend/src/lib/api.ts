@@ -26,8 +26,6 @@ export function signInUrl(next: string, baseUrl: string = API_BASE_URL): string 
 
 export interface ApiOptions {
   baseUrl?: string;
-  getKey: () => string | null;
-  onInvalidKey?: () => void;
   onSignedOut?: () => void;
   fetch?: typeof fetch;
 }
@@ -49,14 +47,12 @@ async function problem(response: Response): Promise<ApiError> {
   );
 }
 
-export function createApi(options: ApiOptions) {
+export function createApi(options: ApiOptions = {}) {
   const base = (options.baseUrl ?? API_BASE_URL) + PREFIX;
   const doFetch = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
 
   async function send(path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers);
-    const key = options.getKey();
-    if (key) headers.set("X-DevPilot-Access-Key", key);
     // the API refuses a signed-in write without this, so that other sites can't forge one
     if (init.method && init.method !== "GET") headers.set("X-DevPilot-CSRF", "1");
     let response: Response;
@@ -68,7 +64,6 @@ export function createApi(options: ApiOptions) {
     }
     if (!response.ok) {
       const error = await problem(response);
-      if (error.kind === "invalid-access-key") options.onInvalidKey?.();
       if (error.kind === "not-signed-in") options.onSignedOut?.();
       throw error;
     }

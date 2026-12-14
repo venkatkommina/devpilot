@@ -16,7 +16,7 @@ from devpilot.api.middleware import (
     UnhandledErrorMiddleware,
 )
 from devpilot.api.routers import auth, conversations, health, repositories, runs
-from devpilot.api.security import ACCESS_KEY_HEADER, RateLimiter
+from devpilot.api.security import RateLimiter
 from devpilot.core.config import Settings, load_settings
 from devpilot.core.errors import register_exception_handlers
 from devpilot.core.logging import configure_logging
@@ -40,7 +40,6 @@ ALLOWED_HEADERS = [
     "Last-Event-ID",
     REQUEST_ID_HEADER,
     CSRF_HEADER,
-    ACCESS_KEY_HEADER,
 ]
 
 logger = logging.getLogger(__name__)
@@ -75,7 +74,7 @@ def create_app(
         app.state.notifier = notifier
         app.state.runs = run_manager
         oauth = None
-        if settings.resolved_auth_mode == "github" and settings.github_oauth_client_secret:
+        if settings.auth_mode == "github" and settings.github_oauth_client_secret:
             oauth = GitHubOAuth(
                 settings.github_oauth_client_id, settings.github_oauth_client_secret
             )
@@ -130,7 +129,7 @@ def create_app(
     app.include_router(health.router, prefix=API_PREFIX)
     for router in (repositories.router, conversations.router, runs.router):
         app.include_router(router, prefix=API_PREFIX, dependencies=[Depends(authenticate)])
-    if settings.resolved_auth_mode == "github":
+    if settings.auth_mode == "github":
         app.include_router(auth.router, prefix=API_PREFIX)
     if settings.mcp_embedded:
         # last, so that only paths no API route claims reach it (/mcp, bearer token required)

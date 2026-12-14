@@ -19,16 +19,14 @@ Status: **implemented**. Update this file when a contract changes.
   `{"items": [...], "next_cursor": "..." | null}`. A malformed cursor is 400 `/problems/invalid-cursor`.
 - **CORS:** allowed origins come from `CORS_ALLOWED_ORIGINS` (`*` is refused), with credentials
   allowed. Methods `GET` and `POST`; request headers `Content-Type`, `Idempotency-Key`,
-  `Last-Event-ID`, `X-Request-ID`, `X-DevPilot-CSRF`, `X-DevPilot-Access-Key`. `X-Request-ID` and
+  `Last-Event-ID`, `X-Request-ID`, `X-DevPilot-CSRF`. `X-Request-ID` and
   `Retry-After` are exposed to browsers.
-- **Auth:** set by `AUTH_MODE`; `/health` and `/ready` never need it. Unset, it is `key` when
-  `DEVPILOT_ACCESS_KEY` is set and `none` otherwise.
+- **Auth:** set by `AUTH_MODE`, `none` when unset; `/health` and `/ready` never need it.
 
   | Mode | Every other endpoint needs |
   |---|---|
   | `none` | nothing. Refused when `APP_ENV=production` |
-  | `key` | `X-DevPilot-Access-Key`, else 401 `/problems/invalid-access-key` |
-  | `github` | a session cookie, else 401 `/problems/not-signed-in`. The access key is ignored |
+  | `github` | a session cookie, else 401 `/problems/not-signed-in` |
 
 - **CSRF** (`github` mode): every `POST` needs an `Origin` listed in `CORS_ALLOWED_ORIGINS` and
   `X-DevPilot-CSRF: 1`, else 403 `/problems/csrf-rejected`.
@@ -177,9 +175,9 @@ crashed).
 - Comment heartbeat (`: ping`) after 15 s without an event. Stream closes after a terminal event,
   or at once if the client already has it.
 - Disconnecting has no effect on the run.
-- Browser clients use `fetch` streaming: EventSource cannot send the access-key header. With
-  sign-in the request needs `credentials: "include"`. A stream already open when the session
-  ends runs on until the run does.
+- Browser clients use `fetch` streaming, so that resuming can send `Last-Event-ID`. With sign-in
+  the request needs `credentials: "include"`. A stream already open when the session ends runs on
+  until the run does.
 
 Frame format:
 ```

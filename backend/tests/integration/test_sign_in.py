@@ -221,10 +221,8 @@ async def test_leaving_the_allowlist_cuts_off_an_open_session(
         assert (await client.get(ME)).status_code == 401
 
 
-async def test_every_endpoint_needs_a_session_and_ignores_the_access_key(
-    migrated_url: str, github: FakeSignIn
-) -> None:
-    async with sign_in_api(migrated_url, devpilot_access_key="old-shared-key") as (client, app):
+async def test_every_endpoint_needs_a_session(migrated_url: str, github: FakeSignIn) -> None:
+    async with sign_in_api(migrated_url) as (client, app):
         checked = 0
         for path, operations in app.openapi()["paths"].items():
             if path in OPEN_PATHS:
@@ -233,8 +231,7 @@ async def test_every_endpoint_needs_a_session_and_ignores_the_access_key(
             for name in ("conversation_id", "run_id", "repository_id", "snapshot_id"):
                 url = url.replace("{" + name + "}", str(uuid.uuid4()))
             for method in operations:
-                headers = {**WRITE_HEADERS, "X-DevPilot-Access-Key": "old-shared-key"}
-                response = await client.request(method, url, headers=headers)
+                response = await client.request(method, url, headers=WRITE_HEADERS)
                 assert response.status_code == 401, (method, path)
                 assert response.json()["type"] == "/problems/not-signed-in"
                 checked += 1

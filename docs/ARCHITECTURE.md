@@ -135,9 +135,9 @@ answers are rendered in a browser.
 - **Secrets.** LLM keys, GitHub token and MCP token are server-side environment variables only.
   The GitHub token is fine-grained, read-only, public repositories only. Logs redact secrets and
   `Authorization` headers.
-- **Who can use it.** A shared `X-DevPilot-Access-Key`, or GitHub sign-in with an allowlist,
-  server-side sessions, CSRF checks and per-user conversations (`AUTH_MODE`,
-  [AUTH_DESIGN.md](AUTH_DESIGN.md)).
+- **Who can use it.** GitHub sign-in with an allowlist, server-side sessions, CSRF checks and
+  per-user conversations ([AUTH_DESIGN.md](AUTH_DESIGN.md)). `AUTH_MODE=none` drops all of that
+  for local use; production refuses it.
 - **Cost and abuse.** Rate limit, global and per-user daily token budgets, a cap on active runs
   per user, per-run tool-call and time caps, token usage recorded per run.
 - **MCP server.** Requires a bearer token over HTTP; not intended to be public.
@@ -152,7 +152,7 @@ Langfuse are Iteration 4.
 ## Deployment
 
 ```
-Vercel (Next.js, static client)  --fetch + SSE, key or session cookie-->  Render: devpilot-api (Docker)
+Vercel (Next.js, static client)  --fetch + SSE, session cookie-->  Render: devpilot-api (Docker)
                                                                        |- REST, SSE, agent
                                                                        |- /mcp (bearer token), same process
                                                                        '--> Supabase Postgres (session pooler)

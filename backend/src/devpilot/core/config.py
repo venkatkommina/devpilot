@@ -7,6 +7,7 @@ from pydantic import (
     PositiveInt,
     SecretStr,
     ValidationError,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -14,7 +15,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DATABASE_URL_SCHEME = "postgresql+asyncpg://"
 
-AuthMode = Literal["none", "key", "github"]
+AuthMode = Literal["none", "github"]
 
 
 class ConfigurationError(RuntimeError):
@@ -51,15 +52,16 @@ class Settings(BaseSettings):
     google_api_key: SecretStr | None = None
     agent_max_tool_calls: PositiveInt = 25
     agent_run_timeout_seconds: PositiveFloat = 120
-    devpilot_access_key: SecretStr | None = None
-    # unset means "key" when an access key is configured and "none" otherwise
-    auth_mode: AuthMode | None = None
+    # "none" has no users and lets anyone in; production refuses it
+    auth_mode: AuthMode = "none"
     github_oauth_client_id: str = ""
     github_oauth_client_secret: SecretStr | None = None
     allowed_github_ids: str = ""
     public_api_url: str = ""
     web_app_url: str = ""
     session_ttl_days: PositiveInt = 7
+    # only for migration 0004: who gets the conversations made before sign-in (0 = no sign-in)
+    owner_github_id: NonNegativeInt | None = None
     daily_token_budget: PositiveInt = 2_000_000
     # these two apply to signed-in users only
     user_daily_token_budget: PositiveInt = 500_000
@@ -81,17 +83,18 @@ class Settings(BaseSettings):
         "anthropic_api_key",
         "openai_api_key",
         "google_api_key",
-        "devpilot_access_key",
         "github_oauth_client_secret",
     )
     @classmethod
     def _blank_token_is_none(cls, value: SecretStr | None) -> SecretStr | None:
         return value if value and value.get_secret_value().strip() else None
 
-    @field_validator("auth_mode", mode="before")
+    @field_validator("auth_mode", "owner_github_id", mode="before")
     @classmethod
-    def _blank_mode_is_unset(cls, value: object) -> object:
-        return None if isinstance(value, str) and not value.strip() else value
+    def _blank_is_unset(cls, value: object, info: ValidationInfo) -> object:
+        if isinstance(value, str) and not value.strip():
+            return "none" if info.field_name == "auth_mode" else None
+        return value
 
     @field_validator("public_api_url", "web_app_url")
     @classmethod
@@ -119,14 +122,8 @@ class Settings(BaseSettings):
     def _access_is_configured(self) -> "Settings":
         if "*" in self.cors_origins:
             raise ValueError("CORS_ALLOWED_ORIGINS must list origins, not *")
-        production = self.app_env == "production"
-        if production and self.auth_mode == "none":
-            raise ValueError("AUTH_MODE=none is not allowed when APP_ENV=production")
-        if self.devpilot_access_key is None:
-            if self.auth_mode == "key":
-                raise ValueError("DEVPILOT_ACCESS_KEY must be set when AUTH_MODE=key")
-            if production and self.auth_mode is None:
-                raise ValueError("DEVPILOT_ACCESS_KEY must be set when APP_ENV=production")
+        if self.app_env == "production" and self.auth_mode != "github":
+            raise ValueError("AUTH_MODE must be github when APP_ENV=production")
         if self.auth_mode == "github":
             self._check_sign_in_settings()
         if self.mcp_embedded and self.mcp_server_token is None:
@@ -149,12 +146,6 @@ class Settings(BaseSettings):
             url.startswith("https://") for url in (self.public_api_url, self.web_app_url)
         ):
             raise ValueError("PUBLIC_API_URL and WEB_APP_URL must use https in production")
-
-    @property
-    def resolved_auth_mode(self) -> AuthMode:
-        if self.auth_mode is not None:
-            return self.auth_mode
-        return "key" if self.devpilot_access_key is not None else "none"
 
     @property
     def github_allowlist(self) -> frozenset[int]:

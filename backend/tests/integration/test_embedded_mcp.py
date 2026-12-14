@@ -14,7 +14,6 @@ from tests.conftest import client_for
 from tests.integration.mcp_support import CONTEXT, add_snapshot
 
 TOKEN = SecretStr("embedded-mcp-token")
-ACCESS_KEY = "the-access-key"
 
 
 @pytest.fixture
@@ -32,7 +31,6 @@ async def running_api(database_url: str) -> AsyncIterator[httpx.AsyncClient]:
         database_url=SecretStr(database_url),
         mcp_embedded=True,
         mcp_server_token=TOKEN,
-        devpilot_access_key=SecretStr(ACCESS_KEY),
     )
     async with client_for(create_app(settings)) as client:
         yield client
@@ -49,7 +47,7 @@ async def test_the_agent_reaches_the_mounted_server_over_mcp(seeded: str) -> Non
     assert "print('hi')" in str(result)
 
 
-@pytest.mark.parametrize("authorization", [None, "Bearer wrong", f"Bearer {ACCESS_KEY}"])
+@pytest.mark.parametrize("authorization", [None, "Bearer wrong"])
 async def test_the_mounted_server_needs_its_own_token(
     seeded: str, authorization: str | None
 ) -> None:
@@ -67,9 +65,7 @@ async def test_unknown_paths_are_not_served_without_the_token(seeded: str) -> No
         assert (await api.get("/anything")).status_code == 401
 
 
-async def test_the_api_keeps_its_own_routes_and_access_key(seeded: str) -> None:
+async def test_the_api_keeps_its_own_routes(seeded: str) -> None:
     async with running_api(seeded) as api:
         assert (await api.get("/api/v1/health")).status_code == 200
-        assert (await api.get("/api/v1/repositories")).status_code == 401
-        keyed = await api.get("/api/v1/repositories", headers={"X-DevPilot-Access-Key": ACCESS_KEY})
-        assert keyed.status_code == 200
+        assert (await api.get("/api/v1/repositories")).status_code == 200

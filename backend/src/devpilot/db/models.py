@@ -203,8 +203,8 @@ class Conversation(Base):
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
-    # empty for rows made before sign-in, or without it
-    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    # without sign-in, the stand-in local user's
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     repository_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("repositories.id"))
     snapshot_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("repository_snapshots.id"))
     title: Mapped[str | None]

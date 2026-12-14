@@ -87,7 +87,9 @@ async def user_id(sessions: Sessions, github_id: int) -> uuid.UUID:
 async def spend(sessions: Sessions, tokens: int, owner: uuid.UUID | None) -> None:
     async with sessions.begin() as session:
         conversation = await make_conversation(session, await make_snapshot(session))
-        conversation.user_id = owner
+        # without one it stays with the local user, like anything made without sign-in
+        if owner is not None:
+            conversation.user_id = owner
         await make_run(
             session,
             conversation,
@@ -137,14 +139,14 @@ async def test_one_user_cannot_see_or_touch_anothers_conversation(
             assert stored.user_id == await user_id(sessions, ALICE)
 
 
-async def test_conversations_from_before_sign_in_are_hidden(
+async def test_conversations_made_without_sign_in_are_hidden_from_users(
     migrated_url: str, sessions: Sessions, github: FakeSignIn
 ) -> None:
     async with two_people(migrated_url, sessions, github) as (alice, _):
-        ownerless = alice.api.conversation_id
+        local = alice.api.conversation_id
 
-        assert (await alice.get(f"/conversations/{ownerless}")).status_code == 404
-        assert (await alice.ask(str(ownerless))).status_code == 404
+        assert (await alice.get(f"/conversations/{local}")).status_code == 404
+        assert (await alice.ask(str(local))).status_code == 404
         assert (await alice.get("/conversations")).json()["items"] == []
 
 
