@@ -1,5 +1,6 @@
 import asyncio
 
+import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
@@ -25,7 +26,7 @@ def test_migrations_upgrade_and_downgrade(database_url: str) -> None:
     command.upgrade(config, "head")
     assert "pg_trgm" in installed_extensions(database_url)
     assert asyncio.run(fetch_values(database_url, "SELECT version_num FROM alembic_version")) == [
-        "0003"
+        "0004"
     ]
 
     command.downgrade(config, "base")
@@ -101,10 +102,7 @@ async def test_ready_returns_503_after_the_database_is_dropped(database_url: str
     assert response.status_code == 503
 
 
-def test_adding_ownership_keeps_existing_conversations(database_url: str) -> None:
-    config = alembic_config(database_url)
-    command.upgrade(config, "0002")
-
+def seed_ownerless_conversation(database_url: str) -> None:
     async def seed() -> None:
         engine = create_async_engine(database_url)
         try:
@@ -124,6 +122,22 @@ def test_adding_ownership_keeps_existing_conversations(database_url: str) -> Non
             await engine.dispose()
 
     asyncio.run(seed())
+
+
+async def run_sql(database_url: str, statement: str, **values: object) -> None:
+    engine = create_async_engine(database_url)
+    try:
+        async with engine.begin() as connection:
+            await connection.execute(text(statement), values)
+    finally:
+        await engine.dispose()
+
+
+def test_adding_ownership_keeps_existing_conversations(database_url: str) -> None:
+    config = alembic_config(database_url)
+    command.upgrade(config, "0002")
+
+    seed_ownerless_conversation(database_url)
     ownerless = "SELECT count(*) FROM conversations WHERE user_id IS NULL"
 
     command.upgrade(config, "0003")
@@ -131,4 +145,51 @@ def test_adding_ownership_keeps_existing_conversations(database_url: str) -> Non
 
     command.downgrade(config, "0002")
     assert asyncio.run(fetch_values(database_url, "SELECT count(*) FROM conversations")) == [1]
+    command.upgrade(config, "0003")
+
+
+OWNERS = (
+    "SELECT u.github_id FROM conversations c JOIN users u ON u.id = c.user_id ORDER BY u.github_id"
+)
+
+
+@pytest.mark.parametrize("owner", [101, 0])
+def test_old_conversations_go_to_the_owner(database_url: str, owner: int) -> None:
+    config = alembic_config(database_url)
+    command.upgrade(config, "0002")
+    seed_ownerless_conversation(database_url)
+    command.upgrade(config, "0003")
+    if owner:
+        add = "INSERT INTO users (github_id, login) VALUES (:id, 'a')"
+        asyncio.run(run_sql(database_url, add, id=owner))
+    config.attributes["owner_github_id"] = owner
+
     command.upgrade(config, "head")
+
+    assert asyncio.run(fetch_values(database_url, OWNERS)) == [owner]
+    command.downgrade(config, "0003")
+    assert asyncio.run(fetch_values(database_url, OWNERS)) == [owner]
+
+
+@pytest.mark.parametrize(
+    ("owner", "message"), [(None, "Set OWNER_GITHUB_ID"), (999, "never signed in")]
+)
+def test_old_conversations_without_a_known_owner_stop_the_upgrade(
+    database_url: str, owner: int | None, message: str
+) -> None:
+    config = alembic_config(database_url)
+    command.upgrade(config, "0002")
+    seed_ownerless_conversation(database_url)
+    command.upgrade(config, "0003")
+    config.attributes["owner_github_id"] = owner
+
+    with pytest.raises(RuntimeError, match=message):
+        command.upgrade(config, "head")
+
+    # nothing changed
+    assert asyncio.run(fetch_values(database_url, "SELECT version_num FROM alembic_version")) == [
+        "0003"
+    ]
+    assert asyncio.run(
+        fetch_values(database_url, "SELECT count(*) FROM conversations WHERE user_id IS NULL")
+    ) == [1]

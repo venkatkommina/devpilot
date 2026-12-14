@@ -15,7 +15,10 @@ database_url: str | None = config.attributes.get("database_url")
 if database_url is None:
     if config.config_file_name is not None:
         fileConfig(config.config_file_name, disable_existing_loggers=False)
-    database_url = load_settings().database_url.get_secret_value()
+    settings = load_settings()
+    database_url = settings.database_url.get_secret_value()
+    # read by migration 0004
+    config.attributes["owner_github_id"] = settings.owner_github_id
 
 
 def run_migrations_offline(url: str) -> None:

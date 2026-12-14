@@ -1,5 +1,4 @@
 import math
-import secrets
 import time
 import uuid
 from collections import deque
@@ -11,19 +10,8 @@ from devpilot.api.dependencies import SettingsDep
 from devpilot.core.config import Settings
 from devpilot.core.errors import AppError
 
-ACCESS_KEY_HEADER = "X-DevPilot-Access-Key"
 WINDOW_SECONDS = 60.0
 MAX_TRACKED_CLIENTS = 10_000
-
-
-def check_access_key(settings: Settings, supplied: str | None) -> None:
-    expected = settings.devpilot_access_key
-    if expected is None:
-        return
-    if supplied is None or not secrets.compare_digest(
-        supplied.encode(), expected.get_secret_value().encode()
-    ):
-        raise AppError(401, "invalid-access-key", "Unauthorized", "Missing or invalid access key.")
 
 
 class RateLimiter:

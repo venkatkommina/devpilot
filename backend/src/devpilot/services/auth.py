@@ -11,6 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from devpilot.db.models import AuthSession, User
 from devpilot.github.oauth import GitHubIdentity
 
+LOCAL_GITHUB_ID = 0
+
 
 @dataclass(frozen=True)
 class CurrentUser:
@@ -38,6 +40,17 @@ async def sign_in(session: AsyncSession, identity: GitHubIdentity, ttl: timedelt
             AuthSession(user_id=user_id, token_hash=_hash(token), expires_at=func.now() + ttl)
         )
     return token
+
+
+# who owns what is made without sign-in; GitHub ids start at 1
+async def local_user_id(session: AsyncSession) -> uuid.UUID:
+    upsert = (
+        insert(User)
+        .values(github_id=LOCAL_GITHUB_ID, login="local")
+        .on_conflict_do_update(index_elements=[User.github_id], set_={"login": "local"})
+        .returning(User.id)
+    )
+    return (await session.execute(upsert)).scalar_one()
 
 
 async def find_user(session: AsyncSession, token: str) -> CurrentUser | None:

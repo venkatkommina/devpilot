@@ -12,6 +12,7 @@ from devpilot.db.models import (
     RepositorySnapshot,
     SnapshotFile,
 )
+from devpilot.services.auth import local_user_id
 
 
 async def _add[M: Base](session: AsyncSession, row: M) -> M:
@@ -49,7 +50,11 @@ async def make_file(
 async def make_conversation(session: AsyncSession, snapshot: RepositorySnapshot) -> Conversation:
     return await _add(
         session,
-        Conversation(repository_id=snapshot.repository_id, snapshot_id=snapshot.id),
+        Conversation(
+            repository_id=snapshot.repository_id,
+            snapshot_id=snapshot.id,
+            user_id=await local_user_id(session),
+        ),
     )
 
 

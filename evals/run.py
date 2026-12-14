@@ -1,13 +1,13 @@
 """Ask every question in dataset.json through a running DevPilot API and report the metrics.
 
-This calls a real language model, so it costs money.
+This calls a real language model, so it costs money. The API must run without sign-in (AUTH_MODE
+unset or none).
 
     uv run --project backend python evals/run.py [--only ID ...] [--output FILE]
 """
 
 import argparse
 import json
-import os
 import sys
 import time
 from pathlib import Path
@@ -15,7 +15,6 @@ from statistics import mean
 from typing import Any
 
 import httpx
-from dotenv import dotenv_values
 
 HERE = Path(__file__).parent
 TERMINAL = {"succeeded", "failed", "cancelled", "timed_out"}
@@ -126,13 +125,8 @@ def main() -> None:
 
     dataset = json.loads((HERE / "dataset.json").read_text(encoding="utf-8"))
     questions = [q for q in dataset["questions"] if not arguments.only or q["id"] in arguments.only]
-    access_key = os.environ.get("DEVPILOT_ACCESS_KEY") or dotenv_values(HERE.parent / ".env").get(
-        "DEVPILOT_ACCESS_KEY"
-    )
-    headers = {"X-DevPilot-Access-Key": access_key} if access_key else {}
-
     results = []
-    with httpx.Client(base_url=arguments.api, headers=headers, timeout=60) as client:
+    with httpx.Client(base_url=arguments.api, timeout=60) as client:
         repository_id = prepare_repository(client, dataset["repository"], dataset["commit_sha"])
         for item in questions:
             result = ask(client, repository_id, dataset["commit_sha"], item)

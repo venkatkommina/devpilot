@@ -1,55 +1,26 @@
-import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from devpilot.api.security import ACCESS_KEY_HEADER
 from tests.integration.factories import make_conversation, make_run, make_snapshot
 from tests.integration.runs_support import runs_api
 
 Sessions = async_sessionmaker[AsyncSession]
-KEY = "test-access-key-value"
-PUBLIC_PATHS = {"/api/v1/health", "/api/v1/ready"}
 
 
-async def test_every_endpoint_but_health_needs_the_access_key(
-    migrated_url: str, sessions: Sessions
-) -> None:
-    async with runs_api(migrated_url, sessions, devpilot_access_key=SecretStr(KEY)) as api:
-        checked = 0
-        for path, operations in api.app.openapi()["paths"].items():
-            url = path.replace("{", "").replace("}", "")
-            for name in ("conversation_id", "run_id", "repository_id", "snapshot_id"):
-                url = url.replace(name, str(uuid.uuid4()))
-            for method in operations:
-                for headers in ({}, {ACCESS_KEY_HEADER: "wrong"}):
-                    response = await api.client.request(method, url, headers=headers)
-                    if path in PUBLIC_PATHS:
-                        assert response.status_code == 200, path
-                    else:
-                        assert response.status_code == 401, (method, path)
-                        assert response.json()["type"] == "/problems/invalid-access-key"
-                        checked += 1
-        assert checked >= 20
-
-
-async def test_the_right_key_is_accepted_and_never_logged(
+async def test_secrets_are_never_logged(
     migrated_url: str, sessions: Sessions, caplog: pytest.LogCaptureFixture
 ) -> None:
-    async with runs_api(migrated_url, sessions, devpilot_access_key=SecretStr(KEY)) as api:
-        headers = {ACCESS_KEY_HEADER: KEY}
-
-        response = await api.submit(headers=dict(headers))
+    async with runs_api(migrated_url, sessions) as api:
+        response = await api.submit()
         await api.manager.wait_until_idle()
         run_id = response.json()["run"]["id"]
-        events = await api.client.get(f"/api/v1/runs/{run_id}/events", headers=headers)
+        events = await api.client.get(f"/api/v1/runs/{run_id}/events")
 
         assert response.status_code == 202
         assert "run.completed" in events.text
         logged = "".join(str(vars(record)) for record in caplog.records)
-        assert KEY not in logged
         assert "test-llm-key" not in logged
         assert "test-mcp-token" not in logged
 
@@ -127,17 +98,15 @@ async def test_yesterdays_tokens_do_not_count(migrated_url: str, sessions: Sessi
         await api.manager.wait_until_idle()
 
 
-async def test_the_current_web_app_still_passes_preflight(
-    migrated_url: str, sessions: Sessions
-) -> None:
-    async with runs_api(migrated_url, sessions, devpilot_access_key=SecretStr(KEY)) as api:
+async def test_the_web_app_passes_preflight(migrated_url: str, sessions: Sessions) -> None:
+    async with runs_api(migrated_url, sessions) as api:
         response = await api.client.options(
             f"/api/v1/conversations/{api.conversation_id}/messages",
             headers={
                 "Origin": "http://localhost:3000",
                 "Access-Control-Request-Method": "POST",
                 "Access-Control-Request-Headers": (
-                    "content-type,idempotency-key,last-event-id,x-devpilot-access-key"
+                    "content-type,idempotency-key,last-event-id,x-devpilot-csrf"
                 ),
             },
         )

@@ -1,21 +1,18 @@
-"""Who is asking. Depending on AUTH_MODE: nobody in particular, or a signed-in GitHub user."""
+"""Who is asking: a signed-in GitHub user, or nobody in particular when AUTH_MODE is none."""
 
 import uuid
 from typing import Annotated
 
-from fastapi import Depends, Request, Security
-from fastapi.security import APIKeyHeader
+from fastapi import Depends, Request
 
 from devpilot.api.dependencies import SettingsDep
-from devpilot.api.security import ACCESS_KEY_HEADER, check_access_key, limit_requests
+from devpilot.api.security import limit_requests
 from devpilot.core.config import Settings
 from devpilot.core.errors import AppError
 from devpilot.services.auth import CurrentUser, find_user
 
 CSRF_HEADER = "X-DevPilot-CSRF"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-
-_access_key = APIKeyHeader(name=ACCESS_KEY_HEADER, auto_error=False)
 
 
 def session_cookie_name(settings: Settings) -> str:
@@ -35,16 +32,9 @@ def _cookie_name(settings: Settings, name: str) -> str:
     return f"__Host-{name}" if secure_cookies(settings) else name
 
 
-async def authenticate(
-    request: Request,
-    settings: SettingsDep,
-    supplied_key: Annotated[str | None, Security(_access_key)],
-) -> CurrentUser | None:
-    """Returns the user in github mode, and None in the modes that have no users."""
-    mode = settings.resolved_auth_mode
-    if mode == "key":
-        check_access_key(settings, supplied_key)
-    if mode != "github":
+async def authenticate(request: Request, settings: SettingsDep) -> CurrentUser | None:
+    """Returns the signed-in user, or None without sign-in."""
+    if settings.auth_mode != "github":
         return None
     user = await _signed_in_user(request, settings)
     if user is None:
