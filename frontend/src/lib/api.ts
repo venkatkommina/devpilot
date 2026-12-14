@@ -9,18 +9,26 @@ import type {
   Run,
   Snapshot,
   SubmitResponse,
+  User,
 } from "./types";
 
+// localhost, not 127.0.0.1: the session cookie needs the UI and API to be the same site
 export const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000"
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000"
 ).replace(/\/+$/, "");
 
 const PREFIX = "/api/v1";
+
+// where the sign-in link goes: the browser visits the API, which sends it on to GitHub
+export function signInUrl(next: string, baseUrl: string = API_BASE_URL): string {
+  return `${baseUrl}${PREFIX}/auth/github/login?${new URLSearchParams({ next })}`;
+}
 
 export interface ApiOptions {
   baseUrl?: string;
   getKey: () => string | null;
   onInvalidKey?: () => void;
+  onSignedOut?: () => void;
   fetch?: typeof fetch;
 }
 
@@ -49,9 +57,11 @@ export function createApi(options: ApiOptions) {
     const headers = new Headers(init.headers);
     const key = options.getKey();
     if (key) headers.set("X-DevPilot-Access-Key", key);
+    // the API refuses a signed-in write without this, so that other sites can't forge one
+    if (init.method && init.method !== "GET") headers.set("X-DevPilot-CSRF", "1");
     let response: Response;
     try {
-      response = await doFetch(base + path, { ...init, headers });
+      response = await doFetch(base + path, { ...init, headers, credentials: "include" });
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") throw error;
       throw new ApiError(0, "network", "Network error", "");
@@ -59,6 +69,7 @@ export function createApi(options: ApiOptions) {
     if (!response.ok) {
       const error = await problem(response);
       if (error.kind === "invalid-access-key") options.onInvalidKey?.();
+      if (error.kind === "not-signed-in") options.onSignedOut?.();
       throw error;
     }
     return response;
@@ -85,6 +96,10 @@ export function createApi(options: ApiOptions) {
   };
 
   return {
+    me: (signal?: AbortSignal) => json<User>("/auth/me", undefined, signal),
+    signOut: async () => {
+      await send("/auth/logout", { method: "POST" });
+    },
     connectRepository: (url: string, ref?: string) =>
       post("/repositories", { url, ref: ref || undefined }) as Promise<ConnectResponse>,
     listRepositories: (cursor?: string | null, signal?: AbortSignal) =>
