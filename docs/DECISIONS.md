@@ -323,3 +323,15 @@ stand-in user with GitHub id 0. Budgets are 500,000 tokens per user per UTC day 
 1,000,000, with at most 2 active runs per user.
 **Consequences:** Allowed users can see which repositories others connected. Usage is summed from
 runs, so deleting conversations would need a separate usage record first.
+
+## ADR-033 — UI colours are theme tokens; dark by default
+**Status:** accepted
+**Context:** The UI needed light and dark themes, dark even when the OS prefers light, without the
+wrong theme showing on load.
+**Decision:** Colours are CSS variables on `:root`, mapped into Tailwind with `@theme inline`; the
+default Tailwind palette is removed, so components can only use tokens. The theme is a
+`data-theme` attribute on `<html>`, set from `localStorage` by an inline script in `<head>`. No
+theme library.
+**Consequences:** A new colour is added as a token, in both themes. The OS preference is ignored.
+If a Content-Security-Policy is added later, it must allow the script by hash or nonce (none is
+sent today).
