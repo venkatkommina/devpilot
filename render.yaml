@@ -39,16 +39,16 @@ services:
         value: "3"
       - key: DATABASE_URL
         sync: false
-      - key: DEVPILOT_ACCESS_KEY
-        sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: GITHUB_TOKEN
         sync: false
       - key: CORS_ALLOWED_ORIGINS
         sync: false
-      # GitHub sign-in. AUTH_MODE is set by hand so that a sync can't undo a cut-over or rollback
+      # GitHub sign-in; production refuses to start without it
       - key: AUTH_MODE
+        value: github
+      - key: OWNER_GITHUB_ID
         sync: false
       - key: GITHUB_OAUTH_CLIENT_ID
         sync: false
