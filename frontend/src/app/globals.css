@@ -1,1 +1,148 @@
 @import "tailwindcss";
+
+/* phones in landscape, or any window too low for a tall question box */
+@custom-variant short (@media (max-height: 500px));
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Dark is the default, whatever the OS prefers; light applies only when chosen. */
+:root {
+  color-scheme: dark;
+  --canvas: #0e0f11;
+  --surface: #16181b;
+  --subtle: #1f2227;
+  --line: #2a2e34;
+  --line-strong: #666e7a;
+  --ink: #e8eaed;
+  --muted: #9ba3ae;
+  --accent: #93a9ff;
+  --on-accent: #0e0f11;
+  --accent-soft: #1e2542;
+  --ok: #62c98d;
+  --ok-soft: #12241b;
+  --warn: #e0b04f;
+  --warn-soft: #272011;
+  --bad: #f2928c;
+  --bad-soft: #2c1817;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #fafafa;
+  --surface: #ffffff;
+  --subtle: #f0f1f3;
+  --line: #e3e5e9;
+  --line-strong: #848b96;
+  --ink: #17191d;
+  --muted: #59606b;
+  --accent: #3a53c4;
+  --on-accent: #ffffff;
+  --accent-soft: #e8ebfb;
+  --ok: #17693c;
+  --ok-soft: #e8f5ed;
+  --warn: #805300;
+  --warn-soft: #fbf1da;
+  --bad: #b0261e;
+  --bad-soft: #fcebea;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+}
+
+/* page side padding that also clears a notch in landscape */
+@utility gutter {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+@utility btn {
+  display: inline-flex;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  padding-inline: 1rem;
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  &:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+}
+
+@utility btn-primary {
+  background-color: var(--accent);
+  color: var(--on-accent);
+  &:disabled {
+    background-color: var(--subtle);
+    color: var(--muted);
+    opacity: 1;
+  }
+}
+
+@utility btn-secondary {
+  border: 1px solid var(--line-strong);
+}
+
+/* a text link or text button that is still a full-size touch target */
+@utility text-action {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+  &:hover {
+    text-decoration-line: underline;
+  }
+}
+
+/* 16px text, so iOS doesn't zoom in on focus */
+@utility field {
+  min-height: 2.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface);
+  padding: 0.5rem 0.75rem;
+  font-size: var(--text-base);
+  &::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
