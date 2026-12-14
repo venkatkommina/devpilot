@@ -11,6 +11,7 @@ from devpilot.db.models import (
     SnapshotFile,
     SnapshotStatus,
 )
+from devpilot.services.auth import delete_expired_sessions
 from devpilot.services.run_log import fail_run
 
 ORPHANED_MESSAGE = "orphaned: the server restarted before this finished."
@@ -22,6 +23,7 @@ async def sweep_orphaned_work(session_factory: async_sessionmaker[AsyncSession])
     # Runs before the app accepts requests. The API is a single instance (ADR-009), so
     # anything still unfinished belongs to a process that no longer exists.
     async with session_factory.begin() as session:
+        await delete_expired_sessions(session)
         snapshot_ids = list(
             await session.scalars(
                 update(RepositorySnapshot)

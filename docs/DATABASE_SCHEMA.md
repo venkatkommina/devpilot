@@ -1,7 +1,8 @@
-# Database schema (Iteration 1)
+# Database schema
 
 PostgreSQL 17. Extensions: `pg_trgm` (baseline migration), `pgvector` later.
-Status: **implemented** by migrations `0001` (`pg_trgm`) and `0002` (all tables below).
+Status: **implemented** by migrations `0001` (`pg_trgm`), `0002` (the Iteration 1 tables) and
+`0003` (users, sessions and `conversations.user_id`).
 Models are in `backend/src/devpilot/db/models.py`.
 
 Conventions: UUID primary keys (`gen_random_uuid()`) except `run_events.id` (`bigserial`);
@@ -23,7 +24,25 @@ repositories 1─* repository_snapshots 1─* snapshot_files
              run_events  tool_calls
 ```
 
+Sign-in adds `users 1─* sessions` and `users 1─* conversations`.
+
 ## Tables
+
+### `users`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| github_id | bigint | unique; the allowlist is checked against it |
+| login | text | updated at each sign-in |
+| created_at, last_login_at | timestamptz | |
+
+### `sessions`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| user_id | uuid FK → users ON DELETE CASCADE | indexed |
+| token_hash | bytea | unique; SHA-256 of the cookie value, which isn't stored |
+| created_at, expires_at | timestamptz | expired rows are deleted at startup and at sign-in |
 
 ### `repositories`
 | Column | Type | Notes |
@@ -68,6 +87,7 @@ for tree/prefix listing. Size is bounded by ingestion limits (`INGEST_MAX_*`).
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid PK | |
+| user_id | uuid FK → users, null | owner; indexed `(user_id, created_at DESC, id DESC)`. Null when made without sign-in, and hidden in `github` mode |
 | repository_id | uuid FK | |
 | snapshot_id | uuid FK | pinned at creation |
 | title | text null | derived from the first question |
@@ -130,13 +150,13 @@ Constraint: partial unique index `ON agent_runs(conversation_id) WHERE status IN
 |---|---|
 | Connect repository | Call GitHub first; then upsert repository + insert (or re-queue) snapshot; commit; then start the ingestion task |
 | Ingestion | Mark `ingesting` (commit); insert files in batches (one transaction per batch); mark `ready` (commit). On failure: delete partial files, mark `failed` |
-| Submit question | Insert user message + run in **one** transaction; start task only after commit |
+| Submit question | Insert user message + run in **one** transaction; start task only after commit. With sign-in the user's row is locked first, so the active-run limit counts parallel requests |
+| Sign-in | Call GitHub first; then upsert the user and insert the session |
 | During a run | Each event/tool-call update is its own short transaction. No transaction is held across LLM or MCP calls |
 | Finish run | Insert assistant message + set final run status and usage in one transaction |
 | Startup sweeper | Before serving requests, fail all `queued/running` runs (`error_code=orphaned`) and `pending/ingesting` snapshots (`error` starts with `orphaned:`), deleting their partial files |
 
 ## Not in Iteration 1
 
-`users` / ownership columns (Iteration 2, with GitHub OAuth), embeddings/chunks tables with
-pgvector (Iteration 2), LangGraph checkpoint tables (created by `AsyncPostgresSaver.setup()`
+Embeddings/chunks tables with pgvector (Iteration 2), LangGraph checkpoint tables (created by `AsyncPostgresSaver.setup()`
 in Iteration 2), observability tables (Iteration 3).

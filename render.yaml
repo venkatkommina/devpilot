@@ -30,6 +30,8 @@ services:
       - key: LLM_MODEL
         value: claude-haiku-5-5
       - key: DAILY_TOKEN_BUDGET
+        value: "1000000"
+      - key: USER_DAILY_TOKEN_BUDGET
         value: "500000"
       - key: RATE_LIMIT_PER_MINUTE
         value: "10"
@@ -44,4 +46,17 @@ services:
       - key: GITHUB_TOKEN
         sync: false
       - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      # GitHub sign-in. AUTH_MODE is set by hand so that a sync can't undo a cut-over or rollback
+      - key: AUTH_MODE
+        sync: false
+      - key: GITHUB_OAUTH_CLIENT_ID
+        sync: false
+      - key: GITHUB_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: ALLOWED_GITHUB_IDS
+        sync: false
+      - key: PUBLIC_API_URL
+        sync: false
+      - key: WEB_APP_URL
         sync: false

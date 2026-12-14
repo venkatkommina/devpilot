@@ -25,7 +25,7 @@ def test_migrations_upgrade_and_downgrade(database_url: str) -> None:
     command.upgrade(config, "head")
     assert "pg_trgm" in installed_extensions(database_url)
     assert asyncio.run(fetch_values(database_url, "SELECT version_num FROM alembic_version")) == [
-        "0002"
+        "0003"
     ]
 
     command.downgrade(config, "base")
@@ -99,3 +99,36 @@ async def test_ready_returns_503_after_the_database_is_dropped(database_url: str
         response = await client.get("/api/v1/ready")
 
     assert response.status_code == 503
+
+
+def test_adding_ownership_keeps_existing_conversations(database_url: str) -> None:
+    config = alembic_config(database_url)
+    command.upgrade(config, "0002")
+
+    async def seed() -> None:
+        engine = create_async_engine(database_url)
+        try:
+            async with engine.begin() as connection:
+                await connection.execute(
+                    text(
+                        "WITH r AS (INSERT INTO repositories"
+                        " (owner, name, default_branch, html_url)"
+                        " VALUES ('o', 'n', 'main', 'u') RETURNING id),"
+                        " s AS (INSERT INTO repository_snapshots (repository_id, commit_sha, ref)"
+                        " SELECT id, repeat('a', 40), 'main' FROM r RETURNING id, repository_id)"
+                        " INSERT INTO conversations (repository_id, snapshot_id)"
+                        " SELECT repository_id, id FROM s"
+                    )
+                )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(seed())
+    ownerless = "SELECT count(*) FROM conversations WHERE user_id IS NULL"
+
+    command.upgrade(config, "0003")
+    assert asyncio.run(fetch_values(database_url, ownerless)) == [1]
+
+    command.downgrade(config, "0002")
+    assert asyncio.run(fetch_values(database_url, "SELECT count(*) FROM conversations")) == [1]
+    command.upgrade(config, "head")

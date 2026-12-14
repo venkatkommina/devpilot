@@ -1,26 +1,22 @@
 import math
 import secrets
 import time
+import uuid
 from collections import deque
 from collections.abc import Callable
-from typing import Annotated
 
-from fastapi import Request, Security
-from fastapi.security import APIKeyHeader
+from fastapi import Request
 
 from devpilot.api.dependencies import SettingsDep
+from devpilot.core.config import Settings
 from devpilot.core.errors import AppError
 
 ACCESS_KEY_HEADER = "X-DevPilot-Access-Key"
 WINDOW_SECONDS = 60.0
 MAX_TRACKED_CLIENTS = 10_000
 
-_access_key = APIKeyHeader(name=ACCESS_KEY_HEADER, auto_error=False)
 
-
-def require_access_key(
-    settings: SettingsDep, supplied: Annotated[str | None, Security(_access_key)]
-) -> None:
+def check_access_key(settings: Settings, supplied: str | None) -> None:
     expected = settings.devpilot_access_key
     if expected is None:
         return
@@ -69,14 +65,26 @@ def client_ip(request: Request, trusted_proxies: int) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def rate_limit(request: Request, settings: SettingsDep) -> None:
-    limiter: RateLimiter = request.app.state.rate_limiter
-    wait = limiter.hit(client_ip(request, settings.trusted_proxy_count))
+def limit_requests(request: Request, settings: Settings, user_id: uuid.UUID | None) -> None:
+    # a signed-in user has their own allowance wherever they are; otherwise it's per address
+    client = (
+        client_ip(request, settings.trusted_proxy_count) if user_id is None else f"user:{user_id}"
+    )
+    _hit(request.app.state.rate_limiter, client)
+
+
+def auth_rate_limit(request: Request, settings: SettingsDep) -> None:
+    # its own allowance, so signing in doesn't eat into asking questions
+    _hit(request.app.state.auth_limiter, client_ip(request, settings.trusted_proxy_count))
+
+
+def _hit(limiter: RateLimiter, client: str) -> None:
+    wait = limiter.hit(client)
     if wait is not None:
         raise AppError(
             429,
             "rate-limited",
             "Too many requests",
-            "Too many requests from this address.",
+            "Too many requests.",
             headers={"Retry-After": str(wait)},
         )

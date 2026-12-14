@@ -125,3 +125,22 @@ async def test_yesterdays_tokens_do_not_count(migrated_url: str, sessions: Sessi
 
         assert (await api.submit()).status_code == 202
         await api.manager.wait_until_idle()
+
+
+async def test_the_current_web_app_still_passes_preflight(
+    migrated_url: str, sessions: Sessions
+) -> None:
+    async with runs_api(migrated_url, sessions, devpilot_access_key=SecretStr(KEY)) as api:
+        response = await api.client.options(
+            f"/api/v1/conversations/{api.conversation_id}/messages",
+            headers={
+                "Origin": "http://localhost:3000",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": (
+                    "content-type,idempotency-key,last-event-id,x-devpilot-access-key"
+                ),
+            },
+        )
+
+        assert response.status_code == 200
+        assert response.headers["access-control-allow-origin"] == "http://localhost:3000"

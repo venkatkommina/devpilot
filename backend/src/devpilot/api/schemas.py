@@ -16,6 +16,11 @@ class PageOut[T](_FromAttributes):
     next_cursor: str | None
 
 
+class UserOut(_FromAttributes):
+    id: uuid.UUID
+    login: str
+
+
 class ConnectRepositoryRequest(BaseModel):
     url: str = Field(max_length=300)
     ref: str | None = Field(default=None, min_length=1, max_length=255)
