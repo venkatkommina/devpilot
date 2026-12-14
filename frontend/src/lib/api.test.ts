@@ -9,38 +9,19 @@ function problem(status: number, type: string, extra: HeadersInit = {}): Respons
   });
 }
 
-function setup(respond: () => Response | Promise<Response>, key: string | null = "secret") {
+function setup(respond: () => Response | Promise<Response>) {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => respond());
-  const onInvalidKey = vi.fn();
   const onSignedOut = vi.fn();
-  const api = createApi({
-    baseUrl: "http://api.test",
-    getKey: () => key,
-    onInvalidKey,
-    onSignedOut,
-    fetch,
-  });
-  return { api, fetch, onInvalidKey, onSignedOut };
+  const api = createApi({ baseUrl: "http://api.test", onSignedOut, fetch });
+  return { api, fetch, onSignedOut };
 }
 
-test("sends the access key header and builds the URL", async () => {
+test("builds the URL", async () => {
   const { api, fetch } = setup(() => Response.json({ items: [], next_cursor: null }));
   await api.listConversations("repo-1", "abc");
-  const [url, init] = fetch.mock.calls[0];
-  expect(url).toBe("http://api.test/api/v1/conversations?repository_id=repo-1&cursor=abc");
-  expect(new Headers(init?.headers).get("X-DevPilot-Access-Key")).toBe("secret");
-});
-
-test("omits the header when there is no key", async () => {
-  const { api, fetch } = setup(() => Response.json({ items: [], next_cursor: null }), null);
-  await api.listRepositories();
-  expect(new Headers(fetch.mock.calls[0][1]?.headers).has("X-DevPilot-Access-Key")).toBe(false);
-});
-
-test("a rejected key is reported", async () => {
-  const { api, onInvalidKey } = setup(() => problem(401, "/problems/invalid-access-key"));
-  await expect(api.listRepositories()).rejects.toMatchObject({ kind: "invalid-access-key" });
-  expect(onInvalidKey).toHaveBeenCalledOnce();
+  expect(fetch.mock.calls[0][0]).toBe(
+    "http://api.test/api/v1/conversations?repository_id=repo-1&cursor=abc",
+  );
 });
 
 test("every request carries the session cookie, and only writes the CSRF header", async () => {
@@ -60,10 +41,9 @@ test("every request carries the session cookie, and only writes the CSRF header"
 });
 
 test("being signed out is reported", async () => {
-  const { api, onSignedOut, onInvalidKey } = setup(() => problem(401, "/problems/not-signed-in"));
+  const { api, onSignedOut } = setup(() => problem(401, "/problems/not-signed-in"));
   await expect(api.listRepositories()).rejects.toMatchObject({ kind: "not-signed-in" });
   expect(onSignedOut).toHaveBeenCalledOnce();
-  expect(onInvalidKey).not.toHaveBeenCalled();
 });
 
 test("builds the sign-in link with an encoded return path", () => {

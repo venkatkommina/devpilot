@@ -1,12 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { saveAccessKey } from "@/lib/access-key";
 import { Providers, useApi } from "./providers";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  saveAccessKey(null);
   window.history.replaceState(null, "", "/");
 });
 
@@ -113,23 +111,13 @@ test("a session that ends mid-use asks to sign in again", async () => {
   expect(await screen.findByRole("link", { name: "Sign in with GitHub" })).toBeTruthy();
 });
 
-test("with the access key, asks for it and shows no sign out", async () => {
-  const fetch = serve((path, init) => {
-    const key = new Headers(init?.headers).get("X-DevPilot-Access-Key");
-    // there are no auth routes in this mode, only a bare 401
-    if (path === "/auth/me") return Response.json({ error: "invalid_token" }, { status: 401 });
-    return key === "secret"
-      ? Response.json({ items: [], next_cursor: null })
-      : problem("/problems/invalid-access-key");
-  });
+test("without sign-in, shows the page and no sign out", async () => {
+  // there are no auth routes in that mode
+  const fetch = serve(() => new Response("", { status: 404 }));
   renderApp();
 
-  fireEvent.click(await screen.findByRole("button", { name: "Load" }));
-  fireEvent.change(await screen.findByLabelText("Access key"), { target: { value: "secret" } });
-  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-
   expect(await screen.findByText("The page")).toBeTruthy();
+  await waitFor(() => expect(fetch).toHaveBeenCalled());
   expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Sign in with GitHub" })).toBeNull();
-  await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(2));
 });

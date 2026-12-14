@@ -1,5 +1,4 @@
 export type ErrorKind =
-  | "invalid-access-key"
   | "not-signed-in"
   | "rate-limited"
   | "daily-budget-exhausted"
@@ -24,7 +23,6 @@ export class ApiError extends Error {
   get kind(): ErrorKind {
     if (this.status === 0) return "network";
     const known: ErrorKind[] = [
-      "invalid-access-key",
       "not-signed-in",
       "rate-limited",
       "daily-budget-exhausted",
@@ -58,8 +56,6 @@ export function describeError(error: unknown): Notice {
         title: "Can't reach the server",
         message: "Check your connection. The server may also be waking up; try again in a minute.",
       };
-    case "invalid-access-key":
-      return { title: "Access key not accepted", message: "Enter a valid access key." };
     case "not-signed-in":
       return { title: "Signed out", message: "Sign in again to continue." };
     case "rate-limited":
