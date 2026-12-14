@@ -51,11 +51,11 @@ function Steps({ message, views }: { message: Message; views: Record<string, Run
   if (!message.run_id) return null;
   const view = views[message.run_id];
   return (
-    <details className="mt-3 text-xs text-gray-600" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer select-none">
+    <details className="mt-1 text-xs text-muted" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="flex min-h-11 cursor-pointer items-center gap-2 select-none before:content-['▸'] [[open]>&]:before:content-['▾']">
         Steps{view ? ` · ${view.tools.length} tool call${view.tools.length === 1 ? "" : "s"}` : ""}
       </summary>
-      <div className="mt-2 rounded border border-gray-200 p-3">
+      <div className="rounded-lg bg-subtle p-3">
         {view ? <Timeline view={view} /> : open ? <LoadedSteps runId={message.run_id} /> : null}
       </div>
     </details>
@@ -157,31 +157,33 @@ export function Chat({ conversation }: { conversation: ConversationDetail }) {
   const canSend = !active && !sending && input.trim().length > 0;
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="truncate text-lg font-semibold">{conversation.title ?? messages.find((m) => m.role === "user")?.content ?? "New conversation"}</h1>
-        <p className="text-xs text-gray-500">
+    <main className="gutter mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 pt-6">
+      <header className="flex flex-col border-b border-line pb-2">
+        <h1 className="line-clamp-3 text-lg font-semibold tracking-tight wrap-anywhere">{conversation.title ?? messages.find((m) => m.role === "user")?.content ?? "New conversation"}</h1>
+        <p className="flex min-h-11 flex-wrap items-center gap-x-1.5 text-xs text-muted">
           {repo ? (
-            <Link href={`/repositories/${repo.id}`} className="underline">
+            <Link href={`/repositories/${repo.id}`} className="text-action wrap-anywhere">
               {repo.owner}/{repo.name}
             </Link>
           ) : (
             "Repository"
-          )}{" "}
-          at <code>{conversation.commit_sha.slice(0, 7)}</code>
+          )}
+          <span>
+            at <code>{conversation.commit_sha.slice(0, 7)}</code>
+          </span>
         </p>
       </header>
 
-      <div className="flex flex-1 flex-col gap-4" aria-live="polite">
+      <div className="flex flex-1 flex-col gap-8" aria-live="polite">
         {messages.length === 0 && !active && (
-          <div className="flex flex-col gap-2 rounded border border-dashed border-gray-300 p-4">
-            <p className="text-sm text-gray-600">Ask anything about this repository. For example:</p>
-            <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-muted">Ask anything about this repository. For example:</p>
+            <div className="flex flex-col items-start gap-2">
               {EXAMPLES.map((example) => (
                 <button
                   key={example}
                   onClick={() => setInput(example)}
-                  className="rounded border border-gray-300 px-2 py-1 text-left text-xs hover:bg-gray-50"
+                  className="min-h-11 cursor-pointer rounded-lg border border-line px-3 py-2 text-left text-sm hover:bg-subtle"
                 >
                   {example}
                 </button>
@@ -192,11 +194,14 @@ export function Chat({ conversation }: { conversation: ConversationDetail }) {
 
         {messages.map((message) =>
           message.role === "user" ? (
-            <div key={message.id} className="self-end max-w-[85%] rounded-lg bg-gray-900 px-3 py-2 text-sm whitespace-pre-wrap text-white">
+            <div
+              key={message.id}
+              className="max-w-[85%] self-end rounded-2xl rounded-br-sm bg-accent-soft px-4 py-2.5 text-[0.9375rem] whitespace-pre-wrap wrap-anywhere"
+            >
               {message.content}
             </div>
           ) : (
-            <article key={message.id} className="rounded-lg border border-gray-200 p-3">
+            <article key={message.id} className="min-w-0">
               <Markdown>{message.content}</Markdown>
               <Citations citations={message.citations ?? []} repo={repo} />
               <Steps message={message} views={views} />
@@ -205,8 +210,10 @@ export function Chat({ conversation }: { conversation: ConversationDetail }) {
         )}
 
         {active && current && (
-          <section aria-label="Answering" className="flex flex-col gap-3 rounded-lg border border-blue-200 bg-blue-50/40 p-3">
-            <Timeline view={current} />
+          <section aria-label="Answering" className="flex min-w-0 flex-col gap-3">
+            <div className="rounded-lg bg-subtle p-3">
+              <Timeline view={current} />
+            </div>
             {streaming && <Markdown>{current.answer}</Markdown>}
           </section>
         )}
@@ -229,13 +236,14 @@ export function Chat({ conversation }: { conversation: ConversationDetail }) {
             }}
           />
         ) : null}
-        <div ref={bottom} />
+        {/* the margin keeps the newest text above the question box when scrolled to */}
+        <div ref={bottom} className="scroll-mb-40 short:scroll-mb-20" />
       </div>
 
       {submitError ? <ErrorNotice error={submitError} /> : null}
 
       <form
-        className="sticky bottom-0 flex flex-col gap-2 bg-white pt-2 pb-2"
+        className="sticky bottom-0 flex items-end gap-2 bg-canvas pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         onSubmit={(event) => {
           event.preventDefault();
           if (canSend) void send(input.trim());
@@ -255,15 +263,15 @@ export function Chat({ conversation }: { conversation: ConversationDetail }) {
           }}
           placeholder={active ? "Waiting for the answer…" : "Ask about this repository"}
           disabled={active}
-          className="resize-none rounded border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-50"
+          className="field min-w-0 flex-1 resize-none disabled:bg-subtle short:h-11"
         />
-        <div className="flex justify-end gap-2">
+        <div className="flex shrink-0 gap-2">
           {active && (
             <button
               type="button"
               onClick={cancel}
               disabled={cancelling}
-              className="rounded border border-gray-300 px-4 py-2 text-sm font-medium disabled:opacity-50"
+              className="btn btn-secondary"
             >
               {cancelling ? "Cancelling…" : "Cancel"}
             </button>
@@ -271,7 +279,7 @@ export function Chat({ conversation }: { conversation: ConversationDetail }) {
           <button
             type="submit"
             disabled={!canSend}
-            className="rounded bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+            className="btn btn-primary"
           >
             {sending ? "Sending…" : "Ask"}
           </button>

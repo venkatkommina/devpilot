@@ -9,20 +9,20 @@ const FAILURES: Record<string, string> = {
 
 export function SignIn({ next, failure }: { next: string; failure: string | null }) {
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-4 p-6">
+    <main className="gutter mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-4 py-10">
       <h1 className="text-2xl font-semibold tracking-tight">DevPilot</h1>
-      <p className="text-sm text-gray-600">
+      <p className="text-sm text-muted">
         This demo is private. Sign in with an allowed GitHub account to continue. DevPilot only
         reads who you are: it asks for no access to your repositories.
       </p>
       {failure && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-bad">
           {FAILURES[failure] ?? "The sign-in didn't work. Try again."}
         </p>
       )}
       <a
         href={signInUrl(next)}
-        className="rounded bg-gray-900 px-3 py-2 text-center text-sm font-medium text-white"
+        className="btn btn-primary"
       >
         Sign in with GitHub
       </a>

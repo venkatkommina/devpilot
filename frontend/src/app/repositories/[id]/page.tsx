@@ -26,14 +26,20 @@ function SnapshotStatus({ repository, onRetry }: { repository: RepositoryDetail;
   }
   if (snapshot.status !== "ready") {
     return (
-      <p role="status" className="text-sm text-gray-600">
-        {snapshot.status === "pending" ? "Queued" : "Reading files"} at <code>{sha}</code>… this takes a few seconds.
+      <p role="status" className="flex items-baseline gap-2 text-sm text-muted">
+        <span aria-hidden className="size-2 shrink-0 rounded-full bg-warn motion-safe:animate-pulse" />
+        <span className="min-w-0 wrap-anywhere">
+          {snapshot.status === "pending" ? "Queued" : "Reading files"} at <code>{sha}</code>… this takes a few seconds.
+        </span>
       </p>
     );
   }
   return (
-    <p className="text-sm text-gray-600">
-      Ready at <code>{sha}</code> ({snapshot.ref}), {snapshot.file_count} files indexed.
+    <p className="flex items-baseline gap-2 text-sm text-muted">
+      <span aria-hidden className="size-2 shrink-0 rounded-full bg-ok" />
+      <span className="min-w-0 wrap-anywhere">
+        Ready at <code>{sha}</code> ({snapshot.ref}), {snapshot.file_count} files indexed.
+      </span>
     </p>
   );
 }
@@ -82,14 +88,14 @@ export default function RepositoryPage() {
 
   if (repository.error && !repository.data) {
     return (
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8">
+      <main className="gutter mx-auto w-full max-w-3xl flex-1 py-10">
         <ErrorNotice error={repository.error} onRetry={reload} />
       </main>
     );
   }
   if (!repository.data) {
     return (
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8">
+      <main className="gutter mx-auto w-full max-w-3xl flex-1 py-10">
         <Loading />
       </main>
     );
@@ -97,32 +103,31 @@ export default function RepositoryPage() {
 
   const data = repository.data;
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
-      <header className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight">
+    <main className="gutter mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 py-10 sm:py-14">
+      <header className="flex flex-col gap-2 wrap-anywhere">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
           {data.owner}/{data.name}
         </h1>
-        {data.description && <p className="text-sm text-gray-600">{data.description}</p>}
-        <a href={data.html_url} target="_blank" rel="noopener noreferrer" className="self-start text-sm underline">
+        {data.description && <p className="max-w-xl text-muted">{data.description}</p>}
+        <a href={data.html_url} target="_blank" rel="noopener noreferrer" className="text-action self-start text-sm">
           View on GitHub
         </a>
       </header>
 
-      <SnapshotStatus repository={data} onRetry={retry} />
-      {startError ? <NoticeBox notice={describeError(startError)} /> : null}
-
-      <div>
+      <div className="flex flex-col gap-4">
+        <SnapshotStatus repository={data} onRetry={retry} />
+        {startError ? <NoticeBox notice={describeError(startError)} /> : null}
         <button
           onClick={startConversation}
           disabled={status !== "ready" || starting}
-          className="rounded bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+          className="btn btn-primary w-full sm:w-auto sm:self-start"
         >
           {starting ? "Starting…" : "New conversation"}
         </button>
       </div>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Conversations</h2>
+      <section className="flex flex-col gap-2">
+        <h2 className="text-sm font-medium text-muted">Conversations</h2>
         <ConversationList
           items={conversations.items}
           loading={conversations.loading}

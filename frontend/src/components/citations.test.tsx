@@ -22,7 +22,7 @@ test("unverified citations are visibly different and explained", () => {
   const [good, bad] = screen.getAllByRole("link");
   expect(good.textContent).toContain("verified");
   expect(good.textContent).not.toContain("unverified");
-  expect(good.className).toContain("border-green");
+  expect(good.className).toContain("border-ok");
   expect(bad.textContent).toContain("unverified");
   expect(bad.className).toContain("border-dashed");
   expect(screen.getByText(/did not read in this run/)).toBeTruthy();

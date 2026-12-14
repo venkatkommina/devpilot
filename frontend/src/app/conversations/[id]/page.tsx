@@ -13,7 +13,7 @@ export default function ConversationPage() {
 
   if (conversation.data) return <Chat key={conversation.data.id} conversation={conversation.data} />;
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
+    <main className="gutter mx-auto w-full max-w-3xl flex-1 py-8">
       {conversation.error ? <ErrorNotice error={conversation.error} onRetry={conversation.reload} /> : <Loading />}
     </main>
   );

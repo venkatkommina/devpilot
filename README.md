@@ -30,6 +30,10 @@ what the agent actually read.
 |---|---|
 | ![Answer](docs/screenshots/answer.jpg) | ![Home](docs/screenshots/home.jpg) |
 
+Dark is the default; a switch in the header changes to light.
+
+![Light theme](docs/screenshots/light.jpg)
+
 ## Architecture
 
 ```
