@@ -1,7 +1,8 @@
 # Design: GitHub sign-in and per-user data
 
-**Status:** approved (ADR-031, ADR-032). The API and UI (milestones B, C and D) are implemented;
-production is not on `github` yet. Cleanup (E) follows the cut-over.
+**Status:** done (ADR-031, ADR-032). Production signs in with GitHub. Cleanup (E) removed the
+access key and `key` mode, and added migration `0004`; what is said about them below is how the
+change was made. There is no switching back to the key.
 **Date:** 2026-12-12
 
 ## Summary
