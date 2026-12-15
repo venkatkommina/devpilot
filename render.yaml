@@ -60,6 +60,9 @@ services:
       # write a value over the dashboard. Unset means closed (ADR-034).
       - key: ALLOW_ANY_GITHUB_USER
         sync: false
+      # numeric GitHub ids exempt from the daily token budgets; empty means nobody (ADR-035)
+      - key: UNLIMITED_GITHUB_IDS
+        sync: false
       - key: PUBLIC_API_URL
         sync: false
       - key: WEB_APP_URL

@@ -74,6 +74,8 @@ class Settings(BaseSettings):
     daily_token_budget: PositiveInt = 2_000_000
     # these two apply to signed-in users only
     user_daily_token_budget: PositiveInt = 500_000
+    # numeric GitHub ids exempt from both daily token budgets (the operator, while testing)
+    unlimited_github_ids: str = ""
     max_active_runs_per_user: PositiveInt = 2
     rate_limit_per_minute: PositiveInt = 10
     trusted_proxy_count: NonNegativeInt = 0
@@ -120,7 +122,7 @@ class Settings(BaseSettings):
             raise ValueError("must look like https://host, with no path")
         return value
 
-    @field_validator("allowed_github_ids")
+    @field_validator("allowed_github_ids", "unlimited_github_ids")
     @classmethod
     def _require_numeric_ids(cls, value: str) -> str:
         if any(not part.strip().isdecimal() for part in value.split(",") if part.strip()):
@@ -160,6 +162,10 @@ class Settings(BaseSettings):
     @property
     def github_allowlist(self) -> frozenset[int]:
         return frozenset(int(part) for part in self.allowed_github_ids.split(",") if part.strip())
+
+    @property
+    def unlimited_users(self) -> frozenset[int]:
+        return frozenset(int(part) for part in self.unlimited_github_ids.split(",") if part.strip())
 
     def may_sign_in(self, github_id: int) -> bool:
         """Whether this GitHub account may sign in and keep using a session."""

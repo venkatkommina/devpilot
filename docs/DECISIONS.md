@@ -391,3 +391,14 @@ Render stay as they are until the owner decides)
 **Consequences:** The demo can be shared as a link. The only things between a stranger and the
 Anthropic bill are the budgets, the rate limit and the Anthropic account's own limit, so they must
 be set before opening it. Turning the setting off ends every unlisted session at its next request.
+
+## ADR-035 — The operator can be exempt from the daily token budgets
+**Status:** accepted
+**Context:** With open sign-in (ADR-034) strangers can use up the global daily budget or their own,
+and the operator, who tests the live site, would be refused along with them.
+**Decision:** `UNLIMITED_GITHUB_IDS`, a list of numeric GitHub ids (default empty). A listed user
+is not checked against `USER_DAILY_TOKEN_BUDGET` or `DAILY_TOKEN_BUDGET` when starting a run. The
+active-run cap and the rate limit still apply, because they protect the server rather than the
+bill. The user's tokens still count toward the total others are held to.
+**Consequences:** The listed user's spend is bounded only by those two limits and by the
+Anthropic account's own limit, so list yourself only. Remove the id when testing is over.

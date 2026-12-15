@@ -201,6 +201,48 @@ async def test_the_global_budget_still_caps_everyone_together(
         assert response.json()["type"] == "/problems/daily-budget-exhausted"
 
 
+async def test_an_unlimited_user_is_not_held_to_either_daily_budget(
+    migrated_url: str, sessions: Sessions, github: FakeSignIn
+) -> None:
+    async with two_people(
+        migrated_url,
+        sessions,
+        github,
+        daily_token_budget=1500,
+        user_daily_token_budget=1000,
+        unlimited_github_ids=str(ALICE),
+    ) as (alice, bob):
+        mine, theirs = await alice.new_conversation(), await bob.new_conversation()
+        await spend(sessions, 5000, await user_id(sessions, ALICE))
+
+        assert (await alice.ask(mine)).status_code == 202
+        await alice.api.manager.wait_until_idle()
+        # the total is over the global cap, and the others are still held to it
+        refused = await bob.ask(theirs)
+        assert refused.json()["type"] == "/problems/daily-budget-exhausted"
+
+
+async def test_an_unlimited_user_still_has_the_active_run_cap(
+    migrated_url: str, sessions: Sessions, github: FakeSignIn
+) -> None:
+    async with two_people(
+        migrated_url,
+        sessions,
+        github,
+        [HANG, HANG],
+        max_active_runs_per_user=1,
+        unlimited_github_ids=str(ALICE),
+    ) as (alice, _):
+        first, second = await alice.new_conversation(), await alice.new_conversation()
+
+        started = await alice.ask(first)
+        refused = await alice.ask(second)
+
+        assert started.status_code == 202
+        assert refused.json()["type"] == "/problems/too-many-active-runs"
+        await alice.post(f"/runs/{started.json()['run']['id']}/cancel")
+
+
 async def test_a_user_can_only_run_so_many_questions_at_once(
     migrated_url: str, sessions: Sessions, github: FakeSignIn
 ) -> None:
