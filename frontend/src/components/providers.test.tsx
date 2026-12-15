@@ -48,6 +48,8 @@ test("signed out offers GitHub sign-in that comes back to the same page", async 
   expect(url.searchParams.get("next")).toBe("/conversations/c1");
   expect(screen.queryByText("The page")).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByText(/private/i)).toBeNull();
+  expect(screen.getByText(/only\s+reads who you are/)).toBeTruthy();
 });
 
 test.each([

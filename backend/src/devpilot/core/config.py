@@ -17,6 +17,13 @@ DATABASE_URL_SCHEME = "postgresql+asyncpg://"
 
 AuthMode = Literal["none", "github"]
 
+# what an empty value (compose passes `NAME: ${NAME:-}`) means for these settings
+BLANK_DEFAULTS: dict[str, object] = {
+    "auth_mode": "none",
+    "owner_github_id": None,
+    "allow_any_github_user": False,
+}
+
 
 class ConfigurationError(RuntimeError):
     pass
@@ -57,6 +64,8 @@ class Settings(BaseSettings):
     github_oauth_client_id: str = ""
     github_oauth_client_secret: SecretStr | None = None
     allowed_github_ids: str = ""
+    # opt-in: any GitHub account may sign in and ALLOWED_GITHUB_IDS is ignored (AUTH_DESIGN.md)
+    allow_any_github_user: bool = False
     public_api_url: str = ""
     web_app_url: str = ""
     session_ttl_days: PositiveInt = 7
@@ -89,11 +98,11 @@ class Settings(BaseSettings):
     def _blank_token_is_none(cls, value: SecretStr | None) -> SecretStr | None:
         return value if value and value.get_secret_value().strip() else None
 
-    @field_validator("auth_mode", "owner_github_id", mode="before")
+    @field_validator("auth_mode", "owner_github_id", "allow_any_github_user", mode="before")
     @classmethod
     def _blank_is_unset(cls, value: object, info: ValidationInfo) -> object:
         if isinstance(value, str) and not value.strip():
-            return "none" if info.field_name == "auth_mode" else None
+            return BLANK_DEFAULTS[str(info.field_name)]
         return value
 
     @field_validator("public_api_url", "web_app_url")
@@ -131,13 +140,14 @@ class Settings(BaseSettings):
         return self
 
     def _check_sign_in_settings(self) -> None:
-        required = {
+        required: dict[str, object] = {
             "GITHUB_OAUTH_CLIENT_ID": self.github_oauth_client_id,
             "GITHUB_OAUTH_CLIENT_SECRET": self.github_oauth_client_secret,
-            "ALLOWED_GITHUB_IDS": self.github_allowlist,
             "PUBLIC_API_URL": self.public_api_url,
             "WEB_APP_URL": self.web_app_url,
         }
+        if not self.allow_any_github_user:
+            required["ALLOWED_GITHUB_IDS"] = self.github_allowlist
         if missing := [name for name, value in required.items() if not value]:
             raise ValueError(f"AUTH_MODE=github also needs: {', '.join(missing)}")
         if self.web_app_url not in self.cors_origins:
@@ -150,6 +160,10 @@ class Settings(BaseSettings):
     @property
     def github_allowlist(self) -> frozenset[int]:
         return frozenset(int(part) for part in self.allowed_github_ids.split(",") if part.strip())
+
+    def may_sign_in(self, github_id: int) -> bool:
+        """Whether this GitHub account may sign in and keep using a session."""
+        return self.allow_any_github_user or github_id in self.github_allowlist
 
     @property
     def llm_api_key(self) -> SecretStr | None:

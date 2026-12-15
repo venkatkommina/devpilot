@@ -133,6 +133,41 @@ async def test_only_listed_accounts_get_in(
         assert await rows(sessions, AuthSession) == []
 
 
+@pytest.mark.parametrize("allowed_ids", ["", f"{ALICE},{BOB}"])
+async def test_open_sign_in_lets_in_an_account_that_is_not_listed(
+    migrated_url: str, sessions: Sessions, github: FakeSignIn, allowed_ids: str
+) -> None:
+    github.identity = (999, "stranger")
+    # the list is ignored when sign-in is open, whether it is empty or names other people
+    async with sign_in_api(
+        migrated_url, allow_any_github_user=True, allowed_github_ids=allowed_ids
+    ) as (client, _):
+        response = await sign_in(client)
+
+        assert response.status_code == 303
+        assert response.headers["location"] == f"{WEB}/"
+        assert "devpilot_session" in client.cookies
+        me = await client.get(ME)
+        assert me.status_code == 200
+        assert me.json()["login"] == "stranger"
+        [user] = await rows(sessions, User)
+        assert (user.github_id, user.login) == (999, "stranger")
+        assert len(await rows(sessions, AuthSession)) == 1
+
+
+async def test_a_session_from_open_sign_in_ends_when_the_list_applies_again(
+    migrated_url: str, github: FakeSignIn
+) -> None:
+    github.identity = (999, "stranger")
+    async with sign_in_api(migrated_url, allow_any_github_user=True) as (client, app):
+        await sign_in(client)
+        assert (await client.get(ME)).status_code == 200
+
+        app.state.settings = app.state.settings.model_copy(update={"allow_any_github_user": False})
+
+        assert (await client.get(ME)).status_code == 401
+
+
 @pytest.mark.parametrize("failure", ["rejected code", "token outage", "user outage", "cancelled"])
 async def test_a_failure_at_github_signs_nobody_in(
     migrated_url: str, sessions: Sessions, github: FakeSignIn, failure: str

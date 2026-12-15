@@ -53,7 +53,8 @@ from sign-in.
 | POST | `/auth/logout` | 204, also without a session. Needs the CSRF headers |
 
 A sign-in that fails goes to `WEB_APP_URL/?auth_error=` with `expired` (no matching sign-in in
-progress), `not_allowed` (not in `ALLOWED_GITHUB_IDS`) or `github_error`.
+progress), `not_allowed` (not in `ALLOWED_GITHUB_IDS`; never sent when `ALLOW_ANY_GITHUB_USER` is on) or
+`github_error`.
 
 ## Health
 

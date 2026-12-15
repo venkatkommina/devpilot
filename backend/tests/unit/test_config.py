@@ -154,6 +154,71 @@ def test_unsafe_sign_in_settings_stop_startup(
         load_settings()
 
 
+def test_sign_in_is_limited_to_the_list_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    configure(monkeypatch, SIGN_IN)
+
+    settings = load_settings()
+
+    assert settings.allow_any_github_user is False
+    assert settings.may_sign_in(101)
+    assert not settings.may_sign_in(303)
+
+
+@pytest.mark.parametrize("blank", ["", "  "])
+def test_a_blank_open_sign_in_setting_means_closed(
+    monkeypatch: pytest.MonkeyPatch, blank: str
+) -> None:
+    configure(monkeypatch, {**SIGN_IN, "ALLOW_ANY_GITHUB_USER": blank})
+
+    assert load_settings().allow_any_github_user is False
+
+
+@pytest.mark.parametrize("ids", ["", "101, 202"])
+def test_open_sign_in_does_not_need_the_list_and_ignores_it(
+    monkeypatch: pytest.MonkeyPatch, ids: str
+) -> None:
+    configure(
+        monkeypatch,
+        {**SIGN_IN, "ALLOWED_GITHUB_IDS": ids, "ALLOW_ANY_GITHUB_USER": "true"},
+    )
+
+    settings = load_settings()
+
+    assert settings.allow_any_github_user is True
+    assert settings.may_sign_in(303)
+    assert settings.may_sign_in(101)
+
+
+def test_open_sign_in_still_needs_the_other_sign_in_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure(
+        monkeypatch,
+        {**SIGN_IN, "ALLOW_ANY_GITHUB_USER": "true", "GITHUB_OAUTH_CLIENT_ID": ""},
+    )
+
+    with pytest.raises(ConfigurationError, match="GITHUB_OAUTH_CLIENT_ID"):
+        load_settings()
+
+
+def test_the_list_is_still_checked_for_numeric_ids_when_sign_in_is_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure(
+        monkeypatch,
+        {**SIGN_IN, "ALLOW_ANY_GITHUB_USER": "true", "ALLOWED_GITHUB_IDS": "101,octocat"},
+    )
+
+    with pytest.raises(ConfigurationError, match="numeric GitHub user ids"):
+        load_settings()
+
+
+def test_open_sign_in_does_not_turn_sign_in_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    configure(monkeypatch, {"ALLOW_ANY_GITHUB_USER": "true"})
+
+    assert load_settings().auth_mode == "none"
+
+
 @pytest.mark.parametrize("values", [{}, {"AUTH_MODE": ""}, {"DEVPILOT_ACCESS_KEY": "old"}])
 def test_without_a_mode_there_is_no_sign_in(
     monkeypatch: pytest.MonkeyPatch, values: dict[str, str]

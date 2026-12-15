@@ -78,6 +78,6 @@ async def _signed_in_user(request: Request, settings: Settings) -> CurrentUser |
     async with request.app.state.session_factory() as session:
         user = await find_user(session, token)
     # checked every time, so taking someone off the list cuts them off at once
-    if user is None or user.github_id not in settings.github_allowlist:
+    if user is None or not settings.may_sign_in(user.github_id):
         return None
     return user
