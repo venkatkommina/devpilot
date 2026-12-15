@@ -83,7 +83,7 @@ async def callback(
     except OAuthError as exc:
         logger.warning("sign-in failed", extra={"error": str(exc)})
         return _refused(settings, "github_error")
-    if identity.id not in settings.github_allowlist:
+    if not settings.may_sign_in(identity.id):
         logger.warning("sign-in refused", extra={"github_id": identity.id})
         return _refused(settings, "not_allowed")
 
