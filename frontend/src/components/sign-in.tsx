@@ -12,7 +12,7 @@ export function SignIn({ next, failure }: { next: string; failure: string | null
     <main className="gutter mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-4 py-10">
       <h1 className="text-2xl font-semibold tracking-tight">DevPilot</h1>
       <p className="text-sm text-muted">
-        This demo is private. Sign in with an allowed GitHub account to continue. DevPilot only
+        Sign in with your GitHub account to ask questions about a public repository. DevPilot only
         reads who you are: it asks for no access to your repositories.
       </p>
       {failure && (
