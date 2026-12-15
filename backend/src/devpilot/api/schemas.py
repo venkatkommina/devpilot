@@ -35,6 +35,17 @@ class RepositoryOut(_FromAttributes):
     html_url: str
 
 
+class TrendingRepositoryOut(RepositoryOut):
+    # how many different people connected it lately; never who
+    user_count: int
+
+
+class RepositoryListOut(PageOut[RepositoryOut]):
+    """The user's own repositories (paged), and on the first page, what others use most."""
+
+    trending: list[TrendingRepositoryOut]
+
+
 class SnapshotOut(_FromAttributes):
     id: uuid.UUID
     commit_sha: str

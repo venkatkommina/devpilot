@@ -2,15 +2,16 @@ import uuid
 
 from fastapi import APIRouter, Depends, Response
 
-from devpilot.api.auth import rate_limit
+from devpilot.api.auth import OwnerDep, rate_limit
 from devpilot.api.dependencies import GitHubDep, IngestionDep, LimitParam, SessionDep
 from devpilot.api.schemas import (
     ConnectRepositoryRequest,
     ConnectRepositoryResponse,
-    PageOut,
     RepositoryDetail,
+    RepositoryListOut,
     RepositoryOut,
     SnapshotOut,
+    TrendingRepositoryOut,
 )
 from devpilot.services import repositories
 
@@ -29,9 +30,10 @@ async def connect_repository(
     session: SessionDep,
     github: GitHubDep,
     ingestion: IngestionDep,
+    owner: OwnerDep,
 ) -> ConnectRepositoryResponse:
     connection = await repositories.connect_repository(
-        session, github, ingestion, body.url, body.ref
+        session, github, ingestion, body.url, body.ref, owner_id=owner
     )
     if not connection.queued:
         response.status_code = 200
@@ -40,10 +42,22 @@ async def connect_repository(
 
 @router.get("/repositories")
 async def list_repositories(
-    session: SessionDep, limit: LimitParam = 20, cursor: str | None = None
-) -> PageOut[RepositoryOut]:
-    page = await repositories.list_repositories(session, limit=limit, cursor=cursor)
-    return PageOut[RepositoryOut].model_validate(page, from_attributes=True)
+    session: SessionDep, owner: OwnerDep, limit: LimitParam = 20, cursor: str | None = None
+) -> RepositoryListOut:
+    listed = await repositories.list_repositories(
+        session, owner_id=owner, limit=limit, cursor=cursor
+    )
+    return RepositoryListOut(
+        items=[RepositoryOut.model_validate(repo) for repo in listed.page.items],
+        next_cursor=listed.page.next_cursor,
+        trending=[
+            TrendingRepositoryOut(
+                **RepositoryOut.model_validate(entry.repository).model_dump(),
+                user_count=entry.user_count,
+            )
+            for entry in listed.trending
+        ],
+    )
 
 
 @router.get("/repositories/{repository_id}")

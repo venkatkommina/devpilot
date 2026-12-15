@@ -127,6 +127,20 @@ class Repository(Base):
     updated_at: Mapped[datetime] = _updated_at()
 
 
+class RepositoryConnection(Base):
+    """A user connected a repository (or started a conversation about it), and when last."""
+
+    __tablename__ = "repository_connections"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    repository_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("repositories.id", ondelete="CASCADE"), primary_key=True
+    )
+    last_connected_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class RepositorySnapshot(Base):
     __tablename__ = "repository_snapshots"
     __table_args__ = (

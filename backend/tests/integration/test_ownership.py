@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from devpilot.api.security import RateLimiter
-from devpilot.db.models import Conversation, Message, User
+from devpilot.db.models import Conversation, Message, Repository, User
 from tests.integration.auth_support import (
     ALICE,
     BOB,
@@ -49,7 +49,9 @@ class Person:
         )
 
     async def new_conversation(self) -> str:
-        repository_id = (await self.get("/repositories")).json()["items"][0]["id"]
+        # the list is per user now, so a person doesn't see this repository before using it
+        async with self.api.sessions() as session:
+            repository_id = str(await session.scalar(select(Repository.id)))
         response = await self.post("/conversations", {"repository_id": repository_id})
         assert response.status_code == 201, response.text
         conversation_id: str = response.json()["id"]
@@ -131,8 +133,9 @@ async def test_one_user_cannot_see_or_touch_anothers_conversation(
         assert len((await alice.get(f"/conversations/{conversation}")).json()["messages"]) == 2
         assert (await alice.get(f"/runs/{run}")).json()["status"] == "succeeded"
         assert "run.completed" in (await alice.get(f"/runs/{run}/events")).text
-        # the public repository itself is shared
-        assert len((await bob.get("/repositories")).json()["items"]) == 1
+        # the public repository itself is shared, but only Alice's list has it
+        assert len((await alice.get("/repositories")).json()["items"]) == 1
+        assert (await bob.get("/repositories")).json()["items"] == []
         async with sessions() as session:
             assert len(list(await session.scalars(select(Message)))) == 2
             stored = await session.get_one(Conversation, uuid.UUID(conversation))
