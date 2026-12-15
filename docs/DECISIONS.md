@@ -335,3 +335,59 @@ theme library.
 **Consequences:** A new colour is added as a token, in both themes. The OS preference is ignored.
 If a Content-Security-Policy is added later, it must allow the script by hash or nonce (none is
 sent today).
+
+## ADR-034 — Sign-in can be opened to any GitHub account
+**Status:** accepted (changes the allowlist of ADR-031)
+**Context:** The live demo is a portfolio piece that recruiters should be able to try with their own
+GitHub accounts, which an allowlist of ids makes impossible. Cost is already guarded by per-user
+and global daily token budgets, a per-client rate limit and a cap on active runs.
+**Decision:** A new setting `ALLOW_ANY_GITHUB_USER` (default false). When true, any GitHub account
+may sign in and `ALLOWED_GITHUB_IDS` is not required. One method, `Settings.may_sign_in`, is used by
+the sign-in callback and by the per-request session check. Sign-in is still GitHub only, with no
+scopes, and `AUTH_MODE=github` is still required.
+- *If a list is also set, it is ignored.* The alternative, "honour it", would make the setting do
+  nothing, and "refuse to start" would force the owner to delete the ids to open the demo and
+  retype them to close it. Ignoring it means rolling back is one variable. The ids are still
+  checked to be numeric.
+- *Closed is exactly as before:* the list is required, checked at sign-in and on every request.
+- The flag is `sync: false` in `render.yaml` (a blueprint sync would otherwise write a value over
+  the dashboard); unset means closed.
+
+**What open sign-in exposes, and suggested settings** (not applied: the values in `render.yaml` and
+Render stay as they are until the owner decides)
+- *Cost.* A question costs about 25,000-38,000 tokens (recorded runs: 23,000-35,000 in and 2,000-3,000
+  out). At 500,000 a user can ask roughly 13-20, and two of them use the whole 1,000,000 day, which
+  locks out everyone else, a recruiter included. The recorded spend is $0.14-$0.50 a day for
+  1,000,000 tokens (Haiku). Suggest `USER_DAILY_TOKEN_BUDGET=200000` (about 5-8 questions each) and
+  `DAILY_TOKEN_BUDGET=2000000` (the code default; at most about $1 a day), so ten users can use
+  their whole share. Both are in `render.yaml` with values, so change them there as well as in the
+  dashboard. Also set a monthly spend limit on the Anthropic account: it is the only limit that
+  doesn't depend on this code. Many accounts can still add up (each GitHub account is a new user), so
+  the global budget stays the real ceiling.
+- *Storage.* Anyone can connect any public repository, snapshots are never deleted, and the
+  database is a Supabase free project (500 MB). The defaults allow a snapshot of up to 200 MB of
+  text; the two repositories in the local database take 5.0 MB for 0.6 MB of text (8x, mostly the
+  trigram and full-text indexes; two small repositories, so the ratio for a large one is not
+  measured). The Render free instance has 512 MB of memory and ingestion holds the archive and the
+  decoded files in memory. Suggest on Render: `INGEST_MAX_TARBALL_BYTES=20971520`,
+  `INGEST_MAX_UNCOMPRESSED_BYTES=20971520`, `INGEST_MAX_FILES=3000`,
+  `INGEST_MAX_FILE_BYTES=262144`. Repositories over those limits then fail with a clear message.
+- *Cap on new repositories per user.* Not added. It needs to record who connected each snapshot
+  (a migration and a column), and rules for reconnects and retries, and it still would not bound
+  storage, since accounts are free. Follow-up, better value: refuse a new ingestion when the sum
+  of `repository_snapshots.total_bytes` passes a configured ceiling (no schema change), with
+  per-user counts only if abuse is seen. The rate limit (10 a minute per user) is the only limit on
+  connecting today.
+- *Who can see what others connected (ADR-032).* Accepted. The list shows owner, name,
+  description and URL of public repositories; no data says who connected one, and conversations,
+  questions and answers stay private. A visitor can learn that someone looked at a public
+  repository, nothing more. The cost is that any GitHub user can add an entry everyone sees; if
+  that is abused, a per-user view of the list is the fix.
+- *Cutting off one account.* With a list you remove an id. With open sign-in there is no list:
+  delete the user's row in `users` (their sessions go with it), but they can sign in again.
+  A `BLOCKED_GITHUB_IDS` setting is a follow-up if it is needed.
+- *Stored about a visitor:* numeric id and login, no email, no avatar, no token. No scopes.
+
+**Consequences:** The demo can be shared as a link. The only things between a stranger and the
+Anthropic bill are the budgets, the rate limit and the Anthropic account's own limit, so they must
+be set before opening it. Turning the setting off ends every unlisted session at its next request.

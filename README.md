@@ -6,8 +6,8 @@ what the agent actually read.
 
 > **Status:** Iteration 1 is complete and deployed: web UI, API, agent and MCP server.
 >
-> **Demo:** [devpilot.venkatbuilds.tech](https://devpilot.venkatbuilds.tech). It is private: sign in
-> with an allowed GitHub account.
+> **Demo:** [devpilot.venkatbuilds.tech](https://devpilot.venkatbuilds.tech). Sign in with any
+> GitHub account; DevPilot only reads who you are.
 
 ![Live timeline](docs/screenshots/timeline.jpg)
 
@@ -119,7 +119,8 @@ The last command streams the plan, each tool call and the answer as it is writte
 
 Without `AUTH_MODE` there are no users and anyone who can reach the API may use it, so production
 refuses to start that way. `AUTH_MODE=github` requires GitHub sign-in, limited to
-`ALLOWED_GITHUB_IDS`, and gives each user their own conversations and limits. To try it locally,
+`ALLOWED_GITHUB_IDS` unless `ALLOW_ANY_GITHUB_USER=true` lets any GitHub account in, and gives each
+user their own conversations and limits. To try it locally,
 create a GitHub OAuth App with the callback
 `http://localhost:8000/api/v1/auth/github/callback`, fill in the sign-in settings from
 [.env.example](.env.example), and open the web UI as `localhost`, not `127.0.0.1`. The design is in
@@ -196,7 +197,8 @@ share one rate limit.
 - The hosted demo is slow to load: an API read takes about a second and a tool call 1-2 s, against
   well under 0.1 s for a tool call locally. The likely cause is that the API and the
   database are in different regions.
-- Access is an allowlist of GitHub accounts set by the operator; there is no self-service sign-up.
+- Access is by GitHub sign-in: an allowlist set by the operator, or any account when the operator
+  sets `ALLOW_ANY_GITHUB_USER`. Every signed-in user sees which repositories others connected.
 - A verified citation means the cited lines were read in that run, not that they support the claim.
 - `/mcp` on the hosted API is public and protected only by its bearer token.
 - Search has no stemming or embeddings, and only text files up to the ingestion limits are indexed.

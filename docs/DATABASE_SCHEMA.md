@@ -32,7 +32,7 @@ Sign-in adds `users 1─* sessions` and `users 1─* conversations`.
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid PK | |
-| github_id | bigint | unique; the allowlist is checked against it. 0 is the stand-in `local` user that owns what is made without sign-in |
+| github_id | bigint | unique; the allowlist (if used) is checked against it. 0 is the stand-in `local` user that owns what is made without sign-in |
 | login | text | updated at each sign-in |
 | created_at, last_login_at | timestamptz | |
 

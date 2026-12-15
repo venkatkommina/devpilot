@@ -10,8 +10,9 @@ change was made. There is no switching back to the key.
 - People sign in with GitHub. The API runs the OAuth flow and sets an HTTP-only session cookie.
 - The API moves to `devpilot-api.venkatbuilds.tech`, so the cookie is same-site with the UI.
 - Conversations and runs belong to a user. Ingested public repositories stay shared.
-- Only allowlisted GitHub accounts can sign in. Each has its own daily token budget and rate
-  limit, under the existing global cap.
+- Only allowlisted GitHub accounts can sign in, unless `ALLOW_ANY_GITHUB_USER` opens sign-in to
+  any account (section 14). Each has its own daily token budget and rate limit, under the
+  existing global cap.
 - The shared access key is removed once sign-in works in production.
 - Hosting stays at $0.
 
@@ -52,7 +53,7 @@ keeps using the server's `GITHUB_TOKEN`.
 2. The API puts a random `state`, a PKCE verifier and `next` in a 10-minute HTTP-only cookie, and
    redirects to GitHub with `state` and the S256 challenge.
 3. The callback compares `state` with the cookie, exchanges the code (client secret and verifier),
-   reads `GET /user`, checks the allowlist, creates or updates the user, and creates a new session.
+   reads `GET /user`, checks the allowlist (unless sign-in is open), creates or updates the user, and creates a new session.
 4. The GitHub token is then discarded. It is never stored or logged.
 
 - `redirect_uri` comes from the `PUBLIC_API_URL` setting, never from the `Host` header.
@@ -60,7 +61,8 @@ keeps using the server's `GITHUB_TOKEN`.
   elsewhere. The UI origin comes from `WEB_APP_URL`.
 - Failures redirect to the UI with a fixed code: `not_allowed`, `expired` or `github_error`.
 - The allowlist is `ALLOWED_GITHUB_IDS`, numeric user ids. A username can be renamed and then
-  registered by someone else; an id can't. An empty list in `github` mode stops startup.
+  registered by someone else; an id can't. An empty list in `github` mode stops startup, unless
+  `ALLOW_ANY_GITHUB_USER` is on (section 14).
 
 The `CLAUDE.md` rule "only `api.github.com` is called" now has one exception: the token exchange
 at `https://github.com/login/oauth/access_token` (fixed URL, redirects not followed).
@@ -79,7 +81,8 @@ The value is 32 random bytes. The database stores only its SHA-256 hash, in
   networks, so a longer lifetime might not hold there anyway.
 - **Logout:** deletes the row and clears the cookie.
 - **Removal:** the allowlist is checked on every request, so removing an id cuts access at once
-  (on Render, changing the variable restarts the service).
+  (on Render, changing the variable restarts the service). With open sign-in there is no list to
+  remove someone from; see section 14.
 - **Cleanup:** expired rows are deleted at startup and at sign-in.
 - **Streams:** a stream already open when a session ends keeps going until its run ends
   (120 s at most).
@@ -161,7 +164,8 @@ An older image can't start once the database has a newer revision (`start.sh` ru
 - At the global cap, model spend is about $0.14 a day with mostly input tokens, $0.50 at most.
 - `render.yaml` still sets `DAILY_TOKEN_BUDGET` to 500000, and a blueprint sync writes that back
   over the dashboard. Change it there with milestone C.
-- Ingestion costs no tokens but does use database storage. The allowlist is the control for now.
+- Ingestion costs no tokens but does use database storage. The allowlist is the control for now;
+  with open sign-in it is the `INGEST_MAX_*` limits (section 14).
 
 ## 7. What replaces the access key
 
@@ -190,6 +194,8 @@ done in the browser.
 - Sign-in: success, missing or wrong `state`, not allowlisted, GitHub failure, unsafe `next`,
   cookie attributes.
 - Sessions: expired, logged out and removed-from-allowlist all give 401.
+- Open sign-in: an unlisted account gets in (with an empty list and with a list naming others),
+  and its session ends when the setting is turned off.
 - CSRF and CORS: missing `Origin`, a sibling subdomain, missing header, preflight with credentials.
 - Isolation: user B gets 404 on every one of user A's conversation and run endpoints, and A's rows
   never appear in B's lists.
@@ -235,7 +241,8 @@ Type secrets straight into the dashboards or your local `.env`. Never paste them
    same for anyone else you allow.
 7. **Render environment**: `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`,
    `ALLOWED_GITHUB_IDS`, `OWNER_GITHUB_ID`, `PUBLIC_API_URL`, `WEB_APP_URL`, and later
-   `AUTH_MODE`. Add them by hand; don't rely on a blueprint sync to prompt for them.
+   `AUTH_MODE`. Add them by hand; don't rely on a blueprint sync to prompt for them. To let any
+   GitHub account in, also `ALLOW_ANY_GITHUB_USER` (section 14).
 
 ## 11. Milestones
 
@@ -274,6 +281,29 @@ Recorded in `DECISIONS.md` as ADR-031 (sign-in and sessions) and ADR-032 (owners
 | Shared repository list | Accepted |
 | Local development | `AUTH_MODE=none`, no sign-in |
 | GitHub host rule | `CLAUDE.md` amended for the token exchange |
+
+## 14. Open sign-in (ADR-034)
+
+`ALLOW_ANY_GITHUB_USER=true` lets any GitHub account sign in, so the live demo can be shared. It
+is off by default and `AUTH_MODE=github` is still required; with `AUTH_MODE=none` it does nothing.
+
+- **One rule, in `Settings.may_sign_in`:** the callback and the per-request session check both ask
+  it, so they can't disagree. Open means `True` for every id; otherwise the id must be listed.
+- **The list is ignored when sign-in is open**, whether empty or not, and it is still checked for
+  numeric ids. It is not required then. Keeping it set makes closing the demo again a one-variable
+  change (`ALLOW_ANY_GITHUB_USER=false`); that also ends every session of an unlisted account on
+  its next request.
+- **No way to remove one person while open.** Removing an id from a list has nothing to remove.
+  To cut off an account, delete its `users` row in the database (sessions go with it; it can sign in
+  again). A `BLOCKED_GITHUB_IDS` setting is the follow-up if that ever matters.
+- **What a stranger can do** is what an allowlisted user can: connect any public repository, and
+  ask questions within their own budget, rate limit and active-run cap. They see their own
+  conversations only, and the shared list of connected repositories (no names attached).
+- **What is stored about them:** the numeric GitHub id and login, nothing else; the GitHub token is
+  discarded. No scopes are requested.
+- **Cost:** see the limits in section 6. Suggested values for open sign-in are in ADR-034.
+- **Storage:** snapshots are never deleted. Suggested `INGEST_MAX_*` values and the follow-up
+  (a cap on new snapshots, or a total storage ceiling) are in ADR-034.
 
 ## Sources
 

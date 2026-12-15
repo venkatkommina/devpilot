@@ -135,7 +135,8 @@ answers are rendered in a browser.
 - **Secrets.** LLM keys, GitHub token and MCP token are server-side environment variables only.
   The GitHub token is fine-grained, read-only, public repositories only. Logs redact secrets and
   `Authorization` headers.
-- **Who can use it.** GitHub sign-in with an allowlist, server-side sessions, CSRF checks and
+- **Who can use it.** GitHub sign-in with an allowlist (or open to any account when
+  `ALLOW_ANY_GITHUB_USER` is on), server-side sessions, CSRF checks and
   per-user conversations ([AUTH_DESIGN.md](AUTH_DESIGN.md)). `AUTH_MODE=none` drops all of that
   for local use; production refuses it.
 - **Cost and abuse.** Rate limit, global and per-user daily token budgets, a cap on active runs
