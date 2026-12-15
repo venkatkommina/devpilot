@@ -17,6 +17,15 @@ export interface Repository {
   html_url: string;
 }
 
+export interface TrendingRepository extends Repository {
+  user_count: number;
+}
+
+// the user's own repositories; `trending` is only on the first page
+export interface RepositoryList extends Page<Repository> {
+  trending: TrendingRepository[];
+}
+
 export type SnapshotStatus = "pending" | "ingesting" | "ready" | "failed";
 
 export interface Snapshot {

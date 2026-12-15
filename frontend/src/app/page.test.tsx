@@ -29,9 +29,19 @@ const conversation = {
   created_at: "2026-12-11T10:00:00Z",
 };
 
+const trendingRepo = {
+  ...repo,
+  id: "r2",
+  owner: "pallets",
+  name: "flask",
+  description: "A small web framework",
+  user_count: 3,
+};
+const withTrending = (items: unknown[], trending: unknown[] = []) => ({ items, next_cursor: null, trending });
+
 test("lists repositories and conversations", async () => {
   renderWithApi(<Home />, {
-    listRepositories: async () => page([repo]),
+    listRepositories: async () => withTrending([repo]),
     listConversations: async () => page([conversation]),
   });
 
@@ -43,19 +53,37 @@ test("lists repositories and conversations", async () => {
 
 test("shows empty states", async () => {
   renderWithApi(<Home />, {
-    listRepositories: async () => page([]),
+    listRepositories: async () => withTrending([]),
     listConversations: async () => page([]),
   });
 
   expect(await screen.findByText(/No repositories yet/)).toBeTruthy();
   expect(await screen.findByText("No conversations yet.")).toBeTruthy();
+  expect(screen.getByText(/Nothing yet\. A repository shows here once two other people/)).toBeTruthy();
+});
+
+test("shows your repositories and the trending ones apart, with counts and no names", async () => {
+  renderWithApi(<Home />, {
+    listRepositories: async () => withTrending([repo], [trendingRepo]),
+    listConversations: async () => page([]),
+  });
+
+  expect(await screen.findByRole("heading", { name: "Your repositories" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Trending" })).toBeTruthy();
+  const flask = (await screen.findByText("pallets/flask", { selector: "span" })).closest("a");
+  expect(flask?.getAttribute("href")).toBe("/repositories/r2");
+  expect(flask?.textContent).toContain("3 people");
+  expect(screen.queryByText(/Nothing yet/)).toBeNull();
+  expect(screen.getByText("pallets/markupsafe", { selector: "span" }).closest("a")?.textContent).not.toContain(
+    "people",
+  );
 });
 
 test("shows an error with retry when the list fails", async () => {
   const list = vi
     .fn()
     .mockRejectedValueOnce(new ApiError(0, "network", "Network error", ""))
-    .mockResolvedValue(page([repo]));
+    .mockResolvedValue(withTrending([repo]));
   renderWithApi(<Home />, { listRepositories: list, listConversations: async () => page([]) });
 
   expect(await screen.findByText("Can't reach the server")).toBeTruthy();
@@ -66,7 +94,7 @@ test("shows an error with retry when the list fails", async () => {
 test("connecting a repository opens its page", async () => {
   const connect = vi.fn(async () => ({ repository: repo, snapshot: {} }));
   renderWithApi(<Home />, {
-    listRepositories: async () => page([]),
+    listRepositories: async () => withTrending([]),
     listConversations: async () => page([]),
     connectRepository: connect,
   });
@@ -82,7 +110,7 @@ test("connecting a repository opens its page", async () => {
 
 test("connect shows the server's reason when it is refused", async () => {
   renderWithApi(<Home />, {
-    listRepositories: async () => page([]),
+    listRepositories: async () => withTrending([]),
     listConversations: async () => page([]),
     connectRepository: async () => {
       throw new ApiError(404, "/problems/github-repository-not-found", "Repository not found", "Missing or private.");

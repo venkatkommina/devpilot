@@ -4,8 +4,8 @@ import type {
   Conversation,
   ConversationDetail,
   Page,
-  Repository,
   RepositoryDetail,
+  RepositoryList,
   Run,
   Snapshot,
   SubmitResponse,
@@ -98,7 +98,7 @@ export function createApi(options: ApiOptions = {}) {
     connectRepository: (url: string, ref?: string) =>
       post("/repositories", { url, ref: ref || undefined }) as Promise<ConnectResponse>,
     listRepositories: (cursor?: string | null, signal?: AbortSignal) =>
-      json<Page<Repository>>(page("/repositories", {}, cursor), undefined, signal),
+      json<RepositoryList>(page("/repositories", {}, cursor), undefined, signal),
     getRepository: (id: string, signal?: AbortSignal) =>
       json<RepositoryDetail>(`/repositories/${id}`, undefined, signal),
     getSnapshot: (id: string, signal?: AbortSignal) =>

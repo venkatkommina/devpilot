@@ -2,9 +2,10 @@ import { useState } from "react";
 import { useAsync } from "./use-async";
 import type { Page } from "./types";
 
-export function usePaged<T>(
+// `E` is whatever else the first page carries besides `items` and `next_cursor`
+export function usePaged<T, E extends object = object>(
   key: string,
-  fetchPage: (cursor: string | null, signal: AbortSignal) => Promise<Page<T>>,
+  fetchPage: (cursor: string | null, signal: AbortSignal) => Promise<Page<T> & E>,
 ) {
   const first = useAsync(key, (signal) => fetchPage(null, signal));
   const [more, setMore] = useState<{ key: string; items: T[]; cursor: string | null } | null>(null);
@@ -29,6 +30,7 @@ export function usePaged<T>(
   }
 
   return {
+    firstPage: first.data,
     items: first.data ? [...first.data.items, ...(extra?.items ?? [])] : undefined,
     loading: first.loading,
     error: first.error,
