@@ -300,7 +300,9 @@ is off by default and `AUTH_MODE=github` is still required; with `AUTH_MODE=none
   again). A `BLOCKED_GITHUB_IDS` setting is the follow-up if that ever matters.
 - **What a stranger can do** is what an allowlisted user can: connect any public repository, and
   ask questions within their own budget, rate limit and active-run cap. They see their own
-  conversations only, and the shared list of connected repositories (no names attached).
+  conversations only, and their own repositories plus a short trending list of repositories at
+  least two different people connected in the last 30 days, with counts and no names (ADR-036;
+  until then, the whole shared list).
 - **What is stored about them:** the numeric GitHub id and login, nothing else; the GitHub token is
   discarded. No scopes are requested.
 - **Cost:** see the limits in section 6. Suggested values for open sign-in are in ADR-034.

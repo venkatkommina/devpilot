@@ -198,7 +198,7 @@ share one rate limit.
   well under 0.1 s for a tool call locally. The likely cause is that the API and the
   database are in different regions.
 - Access is by GitHub sign-in: an allowlist set by the operator, or any account when the operator
-  sets `ALLOW_ANY_GITHUB_USER`. Every signed-in user sees which repositories others connected.
+  sets `ALLOW_ANY_GITHUB_USER`. A user sees the repositories they connected, plus up to five trending ones that at least two different people connected in the last 30 days (counts only, no names).
 - A verified citation means the cited lines were read in that run, not that they support the claim.
 - `/mcp` on the hosted API is public and protected only by its bearer token.
 - Search has no stemming or embeddings, and only text files up to the ingestion limits are indexed.
