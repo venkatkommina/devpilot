@@ -213,6 +213,20 @@ def test_the_list_is_still_checked_for_numeric_ids_when_sign_in_is_open(
         load_settings()
 
 
+def test_unlimited_users_are_numeric_ids_and_empty_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure(monkeypatch, {})
+    assert load_settings().unlimited_users == frozenset()
+
+    configure(monkeypatch, {"UNLIMITED_GITHUB_IDS": "101, 202"})
+    assert load_settings().unlimited_users == {101, 202}
+
+    configure(monkeypatch, {"UNLIMITED_GITHUB_IDS": "octocat"})
+    with pytest.raises(ConfigurationError, match="numeric GitHub user ids"):
+        load_settings()
+
+
 def test_open_sign_in_does_not_turn_sign_in_on(monkeypatch: pytest.MonkeyPatch) -> None:
     configure(monkeypatch, {"ALLOW_ANY_GITHUB_USER": "true"})
 

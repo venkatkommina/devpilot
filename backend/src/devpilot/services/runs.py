@@ -130,6 +130,11 @@ def already_finished(run_id: uuid.UUID) -> AppError:
 async def _check_budgets(
     session: AsyncSession, settings: Settings, owner_id: uuid.UUID | None
 ) -> None:
+    if owner_id is not None and settings.unlimited_users:
+        github_id = await session.scalar(select(User.github_id).where(User.id == owner_id))
+        # still counted in the totals others are held to; the active-run cap and rate limit apply
+        if github_id in settings.unlimited_users:
+            return
     now = datetime.now(UTC)
     today = now.replace(hour=0, minute=0, second=0, microsecond=0)
     spent = select(

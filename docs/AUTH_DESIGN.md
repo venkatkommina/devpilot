@@ -154,6 +154,8 @@ An older image can't start once the database has a newer revision (`start.sh` ru
 | Connect + ask per user, per minute | `RATE_LIMIT_PER_MINUTE` | 10 |
 | `/auth/github/*` per IP, per minute | same setting, separate counter | 10 |
 
+- `UNLIMITED_GITHUB_IDS` (numeric ids, default empty) exempts those users from both daily token
+  budgets, for the operator while testing (ADR-035). The active-run cap and rate limit still apply.
 - Over the user budget: 429 `/problems/user-budget-exhausted`. Over the global cap:
   `/problems/daily-budget-exhausted`, as now. Both send `Retry-After`.
 - Over the run limit: 429 `/problems/too-many-active-runs`. The user row is locked while the run
