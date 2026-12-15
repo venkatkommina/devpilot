@@ -214,7 +214,7 @@ async def test_empty_repository_list(api: Api) -> None:
     response = await api.client.get("/api/v1/repositories")
 
     assert response.status_code == 200
-    assert response.json() == {"items": [], "next_cursor": None}
+    assert response.json() == {"items": [], "next_cursor": None, "trending": []}
 
 
 @pytest.mark.parametrize(

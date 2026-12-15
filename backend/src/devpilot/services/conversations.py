@@ -15,7 +15,7 @@ from devpilot.db.models import (
 )
 from devpilot.services.auth import local_user_id
 from devpilot.services.pagination import Page, newest_first, next_cursor
-from devpilot.services.repositories import get_repository
+from devpilot.services.repositories import get_repository, record_connection
 
 
 @dataclass(frozen=True)
@@ -51,12 +51,13 @@ async def create_conversation(
                 "Repository not ready",
                 "The repository has no successfully ingested snapshot yet.",
             )
+        user_id = owner_id or await local_user_id(session)
         conversation = Conversation(
-            repository_id=repository_id,
-            snapshot_id=snapshot.id,
-            user_id=owner_id or await local_user_id(session),
+            repository_id=repository_id, snapshot_id=snapshot.id, user_id=user_id
         )
         session.add(conversation)
+        # using a repository makes it the user's, even one found in the trending list
+        await record_connection(session, user_id, repository_id)
         await session.flush()
     return _summary(conversation, snapshot.commit_sha)
 

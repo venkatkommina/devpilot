@@ -32,7 +32,8 @@ Status: **implemented**. Update this file when a contract changes.
   `X-DevPilot-CSRF: 1`, else 403 `/problems/csrf-rejected`.
 - **Ownership** (`github` mode): conversations and their messages, runs and events belong to the
   user who created them. Another user's id is a 404, the same as a missing one, and lists only
-  return your own. Repositories and snapshots are shared.
+  return your own. Repositories and snapshots are shared, but the repository list is per user
+  (see `GET /repositories`).
 - **Rate limiting:** `POST /repositories` and `POST /conversations/{id}/messages` share a limit of
   `RATE_LIMIT_PER_MINUTE` (default 10) per signed-in user, or per client IP without sign-in.
   `/auth/github/*` has its own limit of the same size per IP. Over it → 429
@@ -95,8 +96,25 @@ or SHA; defaults to the default branch). A trailing `/` or `.git` on the URL is 
 }
 ```
 
-### `GET /repositories` · `GET /repositories/{id}` · `GET /snapshots/{id}`
-List (paginated) / detail. Repository detail includes `latest_snapshot` (the most recently
+### `GET /repositories`
+The signed-in user's own repositories (those they connected, or started a conversation about),
+most recently used first, paginated as usual, plus a short trending list (ADR-036):
+```json
+{"items": [{"id": "…", "owner": "…", "name": "…", "default_branch": "main",
+            "description": "…", "html_url": "…"}],
+ "next_cursor": null,
+ "trending": [{"id": "…", "owner": "…", "name": "…", "default_branch": "main",
+               "description": "…", "html_url": "…", "user_count": 3}]}
+```
+`trending` is only filled on the first page (no `cursor`); later pages return `[]`. It holds up to 5
+repositories the user has not connected, ranked by how many distinct users connected them in the
+last 30 days (tie: latest connection), and only those with at least 2 such users. `user_count`
+is a count; nobody is named. Without sign-in (`AUTH_MODE=none`) `items` is every repository and
+`trending` is empty. `POST /repositories` and `POST /conversations` add the repository to the
+user's list, and doing so again changes nothing.
+
+### `GET /repositories/{id}` · `GET /snapshots/{id}`
+Detail, readable by any signed-in user whether or not it is in their list. Repository detail includes `latest_snapshot` (the most recently
 created, whatever its status, or `null`). Snapshot statuses: `pending | ingesting | ready | failed`.
 A `failed` snapshot has a human-readable `error`; one interrupted by a restart starts with
 `orphaned:`. Missing IDs are 404.

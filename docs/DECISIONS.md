@@ -321,7 +321,7 @@ owned through it, and another user's id is a 404. Repositories and snapshots are
 conversations go to the owner (migration `0004`); what is made without sign-in belongs to a
 stand-in user with GitHub id 0. Budgets are 500,000 tokens per user per UTC day under a global
 1,000,000, with at most 2 active runs per user.
-**Consequences:** Allowed users can see which repositories others connected. Usage is summed from
+**Consequences:** Allowed users can see which repositories others connected (narrowed by ADR-036). Usage is summed from
 runs, so deleting conversations would need a separate usage record first.
 
 ## ADR-033 — UI colours are theme tokens; dark by default
@@ -378,7 +378,8 @@ Render stay as they are until the owner decides)
   of `repository_snapshots.total_bytes` passes a configured ceiling (no schema change), with
   per-user counts only if abuse is seen. The rate limit (10 a minute per user) is the only limit on
   connecting today.
-- *Who can see what others connected (ADR-032).* Accepted. The list shows owner, name,
+- *Who can see what others connected (ADR-032).* Accepted; narrowed by ADR-036, which lists only
+  a user's own repositories and those connected by at least two people. The list shows owner, name,
   description and URL of public repositories; no data says who connected one, and conversations,
   questions and answers stay private. A visitor can learn that someone looked at a public
   repository, nothing more. The cost is that any GitHub user can add an entry everyone sees; if
@@ -402,3 +403,38 @@ active-run cap and the rate limit still apply, because they protect the server r
 bill. The user's tokens still count toward the total others are held to.
 **Consequences:** The listed user's spend is bounded only by those two limits and by the
 Anthropic account's own limit, so list yourself only. Remove the id when testing is over.
+
+## ADR-036 — Each user sees their own repositories, plus a short trending list
+**Status:** accepted (narrows what ADR-032 and ADR-034 accepted about the shared list)
+**Context:** With open sign-in (ADR-034) every signed-in visitor saw every repository anyone had
+connected, and could add an entry for everyone else. Nothing recorded who connected what.
+**Decision:** A table `repository_connections(user_id, repository_id, last_connected_at)`, one row
+per user and repository (migration `0005`). A row is written, as an upsert, by `POST /repositories`
+(also when the repository and snapshot already exist) and by `POST /conversations`, so using a
+trending repository makes it yours. `GET /repositories` returns `items`, the user's own
+repositories newest-used first (paged, no time limit), and `trending`, on the first page only.
+Trending is the repositories the user has *not* connected, ranked by the number of distinct users
+whose connection is in the last 30 days (tie: latest connection), and a repository is listed only
+with at least 2 such users; the top 5 are returned, with `user_count` and never who. Repositories
+and snapshots stay shared, and `GET /repositories/{id}` and `GET /snapshots/{id}` stay readable by
+any signed-in user (ids are random UUIDs; conversations and the agent need them).
+- *Why 5, 30 days, 2.* 5 keeps the home page short on a phone. 30 days keeps the list current
+  without a repository dropping out after a quiet week. 2 is the smallest number that stops one
+  stranger's choice being shown to everyone; a higher minimum would leave the list empty at the
+  traffic a demo has. They are the named constants `TRENDING_SIZE`, `TRENDING_WINDOW` and
+  `TRENDING_MIN_USERS` in `services/repositories.py`, not environment settings, since nothing
+  needs them per deployment.
+- *Backfill.* Every conversation becomes a connection for its owner, stamped with that user's
+  latest conversation on the repository. The owner's migrated conversations (ADR-032) therefore
+  make them the owner of those repositories. The stand-in user (GitHub id 0, no sign-in) is
+  backfilled and recorded like anyone, but is never counted toward trending, since it is not a
+  person.
+- *Without sign-in* (`AUTH_MODE=none`) there is nobody to separate: every repository is "yours"
+  and nothing trends.
+- *Not closed by this:* two accounts can still connect the same repository to push it into
+  everyone's trending list, and accounts are free. It needs coordination across two accounts and
+  only shows a public repository's name; a per-repository block list is the follow-up if abused.
+**Consequences:** A visitor no longer sees repositories connected by one person only, which
+narrows the exposure ADR-034 accepted ("who can see what others connected"). With few users the
+trending list is often empty, and the UI says so. An operator-pinned or featured list is a
+follow-up, not part of this change. Repositories remain in storage whoever connected them.

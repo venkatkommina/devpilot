@@ -2,7 +2,8 @@
 
 PostgreSQL 17. Extensions: `pg_trgm` (baseline migration), `pgvector` later.
 Status: **implemented** by migrations `0001` (`pg_trgm`), `0002` (the Iteration 1 tables), `0003`
-(users, sessions and `conversations.user_id`) and `0004` (every conversation has an owner).
+(users, sessions and `conversations.user_id`), `0004` (every conversation has an owner) and `0005`
+(`repository_connections`).
 Models are in `backend/src/devpilot/db/models.py`.
 
 Conventions: UUID primary keys (`gen_random_uuid()`) except `run_events.id` (`bigserial`);
@@ -24,7 +25,8 @@ repositories 1─* repository_snapshots 1─* snapshot_files
              run_events  tool_calls
 ```
 
-Sign-in adds `users 1─* sessions` and `users 1─* conversations`.
+Sign-in adds `users 1─* sessions` and `users 1─* conversations`. `repository_connections` joins
+`users` and `repositories` (many to many).
 
 ## Tables
 
@@ -82,6 +84,18 @@ Index: `(repository_id, status, ingested_at DESC)` for "latest ready snapshot".
 
 Indexes: GIN on `search`; GIN `content gin_trgm_ops`; btree `(snapshot_id, path text_pattern_ops)`
 for tree/prefix listing. Size is bounded by ingestion limits (`INGEST_MAX_*`).
+
+### `repository_connections`
+| Column | Type | Notes |
+|---|---|---|
+| user_id | uuid FK → users ON DELETE CASCADE | primary key with `repository_id` |
+| repository_id | uuid FK → repositories ON DELETE CASCADE | |
+| last_connected_at | timestamptz | `now()` at the first connection, refreshed by each later one |
+
+Written by `POST /repositories` and `POST /conversations` (upsert). Migration `0005` backfills it
+from `conversations`: one row per user and repository, stamped with the latest conversation.
+Feeds the per-user list and the trending list (ADR-036); the stand-in user (`github_id` 0) is
+stored but never counted as a person.
 
 ### `conversations`
 | Column | Type | Notes |
