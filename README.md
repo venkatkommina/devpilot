@@ -135,6 +135,14 @@ model, so it costs money, and the API must run without `AUTH_MODE`:
 uv run --project backend python evals/run.py
 ```
 
+Search has its own benchmark: 48 queries over three larger repositories, with no model and no cost.
+It needs only the compose Postgres, and downloads the repositories from GitHub the first time. The
+baseline and its limits are in [ADR-037](docs/DECISIONS.md).
+
+```bash
+uv run --project backend python evals/retrieval.py
+```
+
 ### MCP server
 
 Compose also starts the MCP server at http://127.0.0.1:8001/mcp (Streamable HTTP). Requests need

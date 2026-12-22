@@ -438,3 +438,41 @@ any signed-in user (ids are random UUIDs; conversations and the agent need them)
 narrows the exposure ADR-034 accepted ("who can see what others connected"). With few users the
 trending list is often empty, and the UI says so. An operator-pinned or featured list is a
 follow-up, not part of this change. Repositories remain in storage whoever connected them.
+
+## ADR-037 — Retrieval is benchmarked on its own, before embeddings
+**Status:** accepted
+**Context:** Hybrid retrieval is to be measured against today's search (ADR-004), but the agent
+evaluation (ADR-013) can't show a gain: it already scores 100% file and line recall on a
+47-file repository. It also costs money and varies between runs.
+**Decision:** `evals/retrieval.py` calls the search behind `search_repository` directly, with no
+language model, on 48 queries over three pinned repositories (celery, caddy, hono: Python, Go and
+TypeScript, 553 to 861 files each). 30 are plain-language questions that name no identifier
+(`concept`), 18 are an exact name whose definition is wanted (`identifier`).
+- *Metric.* Recall@10: a match in the expected file within 10 lines of the expected lines is among
+  the first 10. Any later search is scored the same way, on the lines the tool returns, so returning
+  long chunks can't win by covering more. File recall@10 and mean reciprocal rank are also reported.
+- *Split.* 30 queries are held out and 18 are for tuning. Tune on the second group only.
+- *Rule for shipping hybrid search, set before any embedding exists.* On the held-out queries,
+  overall recall@10 rises by at least 10 points and identifier recall@10 doesn't fall. Otherwise
+  today's search stays and the result is recorded.
+- *Storage.* The repositories go into their own local database, with the ingestion limits ADR-034
+  suggests. The benchmark refuses a database on another machine.
+
+**Baseline** (`evals/results/retrieval-lexical.json`; two runs gave identical scores)
+
+| Held-out queries | Recall@10 | File recall@10 | MRR |
+|---|---|---|---|
+| All (30) | 50% | 60% | 0.18 |
+| Concept (18) | 17% | 33% | 0.10 |
+| Identifier (12) | 100% | 100% | 0.30 |
+
+A search took 0.3 s at the median and 1.0 s at most, against a local database.
+
+**Consequences:** Search changes can be measured for free and repeatably. Limits of the result: one
+held-out query is 3 points, so only a large difference means anything; the questions and expected
+lines were written by us from the source; and the agent writes its own queries, usually shorter than
+these questions, so the concept score understates what it finds in practice. The agent evaluation
+therefore still has to run before and after hybrid search goes live.
+
+The three repositories take 34 MB in `snapshot_files` for 15.8 MB of text, 2.2 times. The 8 times in
+ADR-034 came from two small repositories and is too high for larger ones.
