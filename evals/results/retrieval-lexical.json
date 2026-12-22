@@ -1,0 +1,552 @@
+{
+  "repositories": [
+    {
+      "repository": "celery/celery",
+      "commit_sha": "e24fb61da5c4f12feb76c4480422cbde993db64d",
+      "files": 861,
+      "bytes": 7317435
+    },
+    {
+      "repository": "caddyserver/caddy",
+      "commit_sha": "5e8b49ad6fd12e6509f48b92b66b8c1416917f09",
+      "files": 779,
+      "bytes": 5210321
+    },
+    {
+      "repository": "honojs/hono",
+      "commit_sha": "f740898a125172f74040fcbd6d75f3f5d1ea624e",
+      "files": 553,
+      "bytes": 3301134
+    }
+  ],
+  "summary": {
+    "heldout": {
+      "queries": 30,
+      "recall_at_10": 0.5,
+      "file_recall_at_10": 0.6,
+      "mrr": 0.178,
+      "timeouts": 0
+    },
+    "heldout/concept": {
+      "queries": 18,
+      "recall_at_10": 0.167,
+      "file_recall_at_10": 0.333,
+      "mrr": 0.097,
+      "timeouts": 0
+    },
+    "heldout/identifier": {
+      "queries": 12,
+      "recall_at_10": 1,
+      "file_recall_at_10": 1,
+      "mrr": 0.299,
+      "timeouts": 0
+    },
+    "tune": {
+      "queries": 18,
+      "recall_at_10": 0.278,
+      "file_recall_at_10": 0.389,
+      "mrr": 0.125,
+      "timeouts": 0
+    },
+    "tune/concept": {
+      "queries": 12,
+      "recall_at_10": 0,
+      "file_recall_at_10": 0.167,
+      "mrr": 0.0,
+      "timeouts": 0
+    },
+    "tune/identifier": {
+      "queries": 6,
+      "recall_at_10": 0.833,
+      "file_recall_at_10": 0.833,
+      "mrr": 0.375,
+      "timeouts": 0
+    }
+  },
+  "latency_ms": {
+    "median": 297,
+    "max": 1030
+  },
+  "results": [
+    {
+      "id": "retry-wait",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "worker-scaling",
+      "kind": "concept",
+      "split": "tune",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "idle-shrink",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "stale-lock",
+      "kind": "concept",
+      "split": "tune",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "malicious-failure",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": true,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "damaged-schedule",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": true,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "late-cron",
+      "kind": "concept",
+      "split": "tune",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": true,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "neighbour-sync",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "check-signature",
+      "kind": "concept",
+      "split": "tune",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "cancel-finished",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "id-drop-privileges",
+      "kind": "identifier",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": 9,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.1111111111111111
+    },
+    {
+      "id": "id-gen-task-name",
+      "kind": "identifier",
+      "split": "tune",
+      "timed_out": false,
+      "rank": 6,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.16666666666666666
+    },
+    {
+      "id": "id-expand-destination",
+      "kind": "identifier",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": 3,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.3333333333333333
+    },
+    {
+      "id": "id-unpack-chord",
+      "kind": "identifier",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": 3,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.3333333333333333
+    },
+    {
+      "id": "id-revoke-stamped",
+      "kind": "identifier",
+      "split": "tune",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "id-autoretry",
+      "kind": "identifier",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": 5,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.2
+    },
+    {
+      "id": "shared-cleanup",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "forget-failures",
+      "kind": "concept",
+      "split": "tune",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "config-rollback",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": 1,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "id": "stable-spread",
+      "kind": "concept",
+      "split": "tune",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "immediate-stream",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "safe-retry",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": true,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "hidden-files",
+      "kind": "concept",
+      "split": "tune",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": true,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "username-leak",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": 3,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.3333333333333333
+    },
+    {
+      "id": "escape-root",
+      "kind": "concept",
+      "split": "tune",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "admin-rebinding",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "id-load-or-new",
+      "kind": "identifier",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": 6,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.16666666666666666
+    },
+    {
+      "id": "id-strip-hop",
+      "kind": "identifier",
+      "split": "tune",
+      "timed_out": false,
+      "rank": 4,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.25
+    },
+    {
+      "id": "id-calculate-etag",
+      "kind": "identifier",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": 5,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.2
+    },
+    {
+      "id": "id-forwarded",
+      "kind": "identifier",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": 6,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.16666666666666666
+    },
+    {
+      "id": "id-rotate-keys",
+      "kind": "identifier",
+      "split": "tune",
+      "timed_out": false,
+      "rank": 3,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.3333333333333333
+    },
+    {
+      "id": "id-least-requests",
+      "kind": "identifier",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": 2,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.5
+    },
+    {
+      "id": "double-next",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "router-choice",
+      "kind": "concept",
+      "split": "tune",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "unchanged-copy",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "cross-site-form",
+      "kind": "concept",
+      "split": "tune",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "unknown-length",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "left-uncompressed",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": 13,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.07692307692307693
+    },
+    {
+      "id": "secret-compare",
+      "kind": "concept",
+      "split": "tune",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "tampered-cookie",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "outside-folder",
+      "kind": "concept",
+      "split": "tune",
+      "timed_out": false,
+      "rank": null,
+      "hit": false,
+      "file_hit": false,
+      "reciprocal_rank": 0.0
+    },
+    {
+      "id": "consumed-body",
+      "kind": "concept",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": 3,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.3333333333333333
+    },
+    {
+      "id": "id-trim-slash",
+      "kind": "identifier",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": 7,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.14285714285714285
+    },
+    {
+      "id": "id-nonce",
+      "kind": "identifier",
+      "split": "tune",
+      "timed_out": false,
+      "rank": 1,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "id": "id-vary",
+      "kind": "identifier",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": 3,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.3333333333333333
+    },
+    {
+      "id": "id-wildcard",
+      "kind": "identifier",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": 1,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 1.0
+    },
+    {
+      "id": "id-request-init",
+      "kind": "identifier",
+      "split": "tune",
+      "timed_out": false,
+      "rank": 2,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.5
+    },
+    {
+      "id": "id-ipv6-binary",
+      "kind": "identifier",
+      "split": "heldout",
+      "timed_out": false,
+      "rank": 10,
+      "hit": true,
+      "file_hit": true,
+      "reciprocal_rank": 0.1
+    }
+  ]
+}

@@ -1,0 +1,598 @@
+{
+  "repositories": [
+    {
+      "repository": "celery/celery",
+      "commit_sha": "e24fb61da5c4f12feb76c4480422cbde993db64d",
+      "questions": [
+        {
+          "id": "retry-wait",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "How is the waiting time between attempts worked out so that it doubles each time and has some randomness?",
+          "expected": {
+            "path": "celery/utils/time.py",
+            "start_line": 543,
+            "end_line": 557,
+            "anchor": "def get_exponential_backoff_interval"
+          }
+        },
+        {
+          "id": "worker-scaling",
+          "kind": "concept",
+          "split": "tune",
+          "query": "How does a worker decide whether it needs more or fewer child processes for the current load?",
+          "expected": {
+            "path": "celery/worker/autoscale.py",
+            "start_line": 91,
+            "end_line": 100,
+            "anchor": "def _maybe_scale"
+          }
+        },
+        {
+          "id": "idle-shrink",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "How long must a worker have been idle before it gives up spare processes?",
+          "expected": {
+            "path": "celery/worker/autoscale.py",
+            "start_line": 128,
+            "end_line": 136,
+            "anchor": "def scale_down"
+          }
+        },
+        {
+          "id": "stale-lock",
+          "kind": "concept",
+          "split": "tune",
+          "query": "What happens at startup if a lock file was left behind by a process that has died?",
+          "expected": {
+            "path": "celery/platforms.py",
+            "start_line": 192,
+            "end_line": 222,
+            "anchor": "def remove_if_stale"
+          }
+        },
+        {
+          "id": "malicious-failure",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "What stops a malicious stored failure from running arbitrary code when it is turned back into an error object?",
+          "expected": {
+            "path": "celery/backends/base.py",
+            "start_line": 730,
+            "end_line": 761,
+            "anchor": "# If the recreated exception type"
+          }
+        },
+        {
+          "id": "damaged-schedule",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "What does the periodic scheduler do when its saved file on disk is damaged?",
+          "expected": {
+            "path": "celery/beat.py",
+            "start_line": 586,
+            "end_line": 602,
+            "anchor": "def _destroy_open_corrupted_schedule"
+          }
+        },
+        {
+          "id": "late-cron",
+          "kind": "concept",
+          "split": "tune",
+          "query": "If the scheduler was down and the time of a cron job has long passed, how does it decide not to run it late?",
+          "expected": {
+            "path": "celery/schedules.py",
+            "start_line": 706,
+            "end_line": 718,
+            "anchor": "deadline_secs"
+          }
+        },
+        {
+          "id": "neighbour-sync",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "How does a newly started worker learn from its neighbours which tasks were cancelled?",
+          "expected": {
+            "path": "celery/worker/consumer/mingle.py",
+            "start_line": 39,
+            "end_line": 80,
+            "anchor": "def sync"
+          }
+        },
+        {
+          "id": "check-signature",
+          "kind": "concept",
+          "split": "tune",
+          "query": "Where is the signature of a message checked before its contents are decoded?",
+          "expected": {
+            "path": "celery/security/serialization.py",
+            "start_line": 48,
+            "end_line": 58,
+            "anchor": "def deserialize"
+          }
+        },
+        {
+          "id": "cancel-finished",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "When a task that already finished is cancelled, how is its stored result protected from being overwritten?",
+          "expected": {
+            "path": "celery/worker/control.py",
+            "start_line": 228,
+            "end_line": 246,
+            "anchor": "for task_id in task_ids"
+          }
+        },
+        {
+          "id": "id-drop-privileges",
+          "kind": "identifier",
+          "split": "heldout",
+          "query": "maybe_drop_privileges",
+          "expected": {
+            "path": "celery/platforms.py",
+            "start_line": 592,
+            "end_line": 619,
+            "anchor": "def maybe_drop_privileges"
+          }
+        },
+        {
+          "id": "id-gen-task-name",
+          "kind": "identifier",
+          "split": "tune",
+          "query": "gen_task_name",
+          "expected": {
+            "path": "celery/utils/imports.py",
+            "start_line": 123,
+            "end_line": 142,
+            "anchor": "def gen_task_name"
+          }
+        },
+        {
+          "id": "id-expand-destination",
+          "kind": "identifier",
+          "split": "heldout",
+          "query": "expand_destination",
+          "expected": {
+            "path": "celery/app/routes.py",
+            "start_line": 78,
+            "end_line": 99,
+            "anchor": "def expand_destination"
+          }
+        },
+        {
+          "id": "id-unpack-chord",
+          "kind": "identifier",
+          "split": "heldout",
+          "query": "_unpack_chord_result",
+          "expected": {
+            "path": "celery/backends/redis.py",
+            "start_line": 878,
+            "end_line": 889,
+            "anchor": "def _unpack_chord_result"
+          }
+        },
+        {
+          "id": "id-revoke-stamped",
+          "kind": "identifier",
+          "split": "tune",
+          "query": "revoke_by_stamped_headers",
+          "expected": {
+            "path": "celery/worker/control.py",
+            "start_line": 164,
+            "end_line": 218,
+            "anchor": "def revoke_by_stamped_headers"
+          }
+        },
+        {
+          "id": "id-autoretry",
+          "kind": "identifier",
+          "split": "heldout",
+          "query": "add_autoretry_behaviour",
+          "expected": {
+            "path": "celery/app/autoretry.py",
+            "start_line": 8,
+            "end_line": 66,
+            "anchor": "def add_autoretry_behaviour"
+          }
+        }
+      ]
+    },
+    {
+      "repository": "caddyserver/caddy",
+      "commit_sha": "5e8b49ad6fd12e6509f48b92b66b8c1416917f09",
+      "questions": [
+        {
+          "id": "shared-cleanup",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "How are shared resources closed only once the last user has released them?",
+          "expected": {
+            "path": "usagepool.go",
+            "start_line": 171,
+            "end_line": 197,
+            "anchor": "func (up *UsagePool) Delete"
+          }
+        },
+        {
+          "id": "forget-failures",
+          "kind": "concept",
+          "split": "tune",
+          "query": "How does the proxy forget old failures of a backend after a while?",
+          "expected": {
+            "path": "modules/caddyhttp/reverseproxy/healthchecks.go",
+            "start_line": 592,
+            "end_line": 645,
+            "anchor": "countFailure(upstream"
+          }
+        },
+        {
+          "id": "config-rollback",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "What happens to the running configuration when a new one fails to load?",
+          "expected": {
+            "path": "caddy.go",
+            "start_line": 247,
+            "end_line": 265,
+            "anchor": "unsyncedDecodeAndRun"
+          }
+        },
+        {
+          "id": "stable-spread",
+          "kind": "concept",
+          "split": "tune",
+          "query": "How are requests spread over backends so that adding or removing one moves as few clients as possible?",
+          "expected": {
+            "path": "modules/caddyhttp/reverseproxy/selectionpolicies.go",
+            "start_line": 848,
+            "end_line": 867,
+            "anchor": "func hostByHashing"
+          }
+        },
+        {
+          "id": "immediate-stream",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "When does the proxy send response data to the client straight away rather than buffering it?",
+          "expected": {
+            "path": "modules/caddyhttp/reverseproxy/streaming.go",
+            "start_line": 428,
+            "end_line": 450,
+            "anchor": "flushInterval(req"
+          }
+        },
+        {
+          "id": "safe-retry",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "Which failed proxied requests are considered safe to send again?",
+          "expected": {
+            "path": "modules/caddyhttp/reverseproxy/reverseproxy.go",
+            "start_line": 1622,
+            "end_line": 1680,
+            "anchor": "tryAgain(ctx"
+          }
+        },
+        {
+          "id": "hidden-files",
+          "kind": "concept",
+          "split": "tune",
+          "query": "How are files kept out of static file responses, including on disks that ignore letter case?",
+          "expected": {
+            "path": "modules/caddyhttp/fileserver/staticfiles.go",
+            "start_line": 727,
+            "end_line": 785,
+            "anchor": "func fileHidden"
+          }
+        },
+        {
+          "id": "username-leak",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "How does password login avoid revealing whether a username exists?",
+          "expected": {
+            "path": "modules/caddyhttp/caddyauth/basicauth.go",
+            "start_line": 149,
+            "end_line": 161,
+            "anchor": "accountExists"
+          }
+        },
+        {
+          "id": "escape-root",
+          "kind": "concept",
+          "split": "tune",
+          "query": "How is a request path prevented from escaping the folder of the site on disk?",
+          "expected": {
+            "path": "modules/caddyhttp/caddyhttp.go",
+            "start_line": 252,
+            "end_line": 274,
+            "anchor": "func SanitizedPathJoin"
+          }
+        },
+        {
+          "id": "admin-rebinding",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "How is the administration interface protected against malicious websites and rebinding of domain names?",
+          "expected": {
+            "path": "admin.go",
+            "start_line": 964,
+            "end_line": 998,
+            "anchor": "checkHost(r"
+          }
+        },
+        {
+          "id": "id-load-or-new",
+          "kind": "identifier",
+          "split": "heldout",
+          "query": "LoadOrNew",
+          "expected": {
+            "path": "usagepool.go",
+            "start_line": 77,
+            "end_line": 111,
+            "anchor": "LoadOrNew(key"
+          }
+        },
+        {
+          "id": "id-strip-hop",
+          "kind": "identifier",
+          "split": "tune",
+          "query": "stripHopByHopHeaders",
+          "expected": {
+            "path": "modules/caddyhttp/reverseproxy/reverseproxy.go",
+            "start_line": 1973,
+            "end_line": 1978,
+            "anchor": "func stripHopByHopHeaders"
+          }
+        },
+        {
+          "id": "id-calculate-etag",
+          "kind": "identifier",
+          "split": "heldout",
+          "query": "calculateEtag",
+          "expected": {
+            "path": "modules/caddyhttp/fileserver/staticfiles.go",
+            "start_line": 844,
+            "end_line": 856,
+            "anchor": "func calculateEtag"
+          }
+        },
+        {
+          "id": "id-forwarded",
+          "kind": "identifier",
+          "split": "heldout",
+          "query": "addForwardedHeaders",
+          "expected": {
+            "path": "modules/caddyhttp/reverseproxy/reverseproxy.go",
+            "start_line": 1140,
+            "end_line": 1237,
+            "anchor": "addForwardedHeaders(req"
+          }
+        },
+        {
+          "id": "id-rotate-keys",
+          "kind": "identifier",
+          "split": "tune",
+          "query": "rotateKeys",
+          "expected": {
+            "path": "modules/caddytls/distributedstek/distributedstek.go",
+            "start_line": 184,
+            "end_line": 203,
+            "anchor": "rotateKeys(oldSTEK"
+          }
+        },
+        {
+          "id": "id-least-requests",
+          "kind": "identifier",
+          "split": "heldout",
+          "query": "leastRequests",
+          "expected": {
+            "path": "modules/caddyhttp/reverseproxy/selectionpolicies.go",
+            "start_line": 817,
+            "end_line": 845,
+            "anchor": "func leastRequests"
+          }
+        }
+      ]
+    },
+    {
+      "repository": "honojs/hono",
+      "commit_sha": "f740898a125172f74040fcbd6d75f3f5d1ea624e",
+      "questions": [
+        {
+          "id": "double-next",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "What happens if a middleware passes control onward twice?",
+          "expected": {
+            "path": "src/compose.ts",
+            "start_line": 35,
+            "end_line": 39,
+            "anchor": "async function dispatch"
+          }
+        },
+        {
+          "id": "router-choice",
+          "kind": "concept",
+          "split": "tune",
+          "query": "How does the default router try several routing strategies and stick with one that works?",
+          "expected": {
+            "path": "src/router/smart-router/router.ts",
+            "start_line": 21,
+            "end_line": 61,
+            "anchor": "match(method"
+          }
+        },
+        {
+          "id": "unchanged-copy",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "How does the server answer a conditional request when the cached copy of the client is still current?",
+          "expected": {
+            "path": "src/middleware/etag/index.ts",
+            "start_line": 115,
+            "end_line": 134,
+            "anchor": "const matched"
+          }
+        },
+        {
+          "id": "cross-site-form",
+          "kind": "concept",
+          "split": "tune",
+          "query": "How are form submissions coming from other sites rejected?",
+          "expected": {
+            "path": "src/middleware/csrf/index.ts",
+            "start_line": 138,
+            "end_line": 150,
+            "anchor": "async function csrf"
+          }
+        },
+        {
+          "id": "unknown-length",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "How is the size of an upload limited when the client does not announce its length?",
+          "expected": {
+            "path": "src/middleware/body-limit/index.ts",
+            "start_line": 76,
+            "end_line": 103,
+            "anchor": "// Transfer-Encoding present"
+          }
+        },
+        {
+          "id": "left-uncompressed",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "Which responses are sent without being compressed?",
+          "expected": {
+            "path": "src/middleware/compress/index.ts",
+            "start_line": 93,
+            "end_line": 103,
+            "anchor": "// Check if response should be compressed"
+          }
+        },
+        {
+          "id": "secret-compare",
+          "kind": "concept",
+          "split": "tune",
+          "query": "How are two secrets compared without the response time revealing where they differ?",
+          "expected": {
+            "path": "src/utils/buffer.ts",
+            "start_line": 29,
+            "end_line": 63,
+            "anchor": "const constantTimeEqualString"
+          }
+        },
+        {
+          "id": "tampered-cookie",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "How is it detected that the value of a cookie was tampered with?",
+          "expected": {
+            "path": "src/utils/cookie.ts",
+            "start_line": 157,
+            "end_line": 182,
+            "anchor": "export const parseSigned"
+          }
+        },
+        {
+          "id": "outside-folder",
+          "kind": "concept",
+          "split": "tune",
+          "query": "How does generating a static site avoid writing files outside the target folder?",
+          "expected": {
+            "path": "src/helper/ssg/utils.ts",
+            "start_line": 100,
+            "end_line": 118,
+            "anchor": "export const ensureWithinOutDir"
+          }
+        },
+        {
+          "id": "consumed-body",
+          "kind": "concept",
+          "split": "heldout",
+          "query": "How can a request be forwarded again after its body has already been read?",
+          "expected": {
+            "path": "src/request.ts",
+            "start_line": 438,
+            "end_line": 473,
+            "anchor": "export const cloneRawRequest"
+          }
+        },
+        {
+          "id": "id-trim-slash",
+          "kind": "identifier",
+          "split": "heldout",
+          "query": "trimTrailingSlash",
+          "expected": {
+            "path": "src/middleware/trailing-slash/index.ts",
+            "start_line": 44,
+            "end_line": 74,
+            "anchor": "export const trimTrailingSlash"
+          }
+        },
+        {
+          "id": "id-nonce",
+          "kind": "identifier",
+          "split": "tune",
+          "query": "generateNonce",
+          "expected": {
+            "path": "src/middleware/secure-headers/secure-headers.ts",
+            "start_line": 133,
+            "end_line": 137,
+            "anchor": "const generateNonce"
+          }
+        },
+        {
+          "id": "id-vary",
+          "kind": "identifier",
+          "split": "heldout",
+          "query": "parseVaryDirectives",
+          "expected": {
+            "path": "src/middleware/cache/index.ts",
+            "start_line": 42,
+            "end_line": 49,
+            "anchor": "const parseVaryDirectives"
+          }
+        },
+        {
+          "id": "id-wildcard",
+          "kind": "identifier",
+          "split": "heldout",
+          "query": "endsWithWildcard",
+          "expected": {
+            "path": "src/router/reg-exp-router/router.ts",
+            "start_line": 20,
+            "end_line": 23,
+            "anchor": "function endsWithWildcard"
+          }
+        },
+        {
+          "id": "id-request-init",
+          "kind": "identifier",
+          "split": "tune",
+          "query": "preprocessRequestInit",
+          "expected": {
+            "path": "src/helper/proxy/index.ts",
+            "start_line": 93,
+            "end_line": 113,
+            "anchor": "const preprocessRequestInit"
+          }
+        },
+        {
+          "id": "id-ipv6-binary",
+          "kind": "identifier",
+          "split": "heldout",
+          "query": "convertIPv6ToBinary",
+          "expected": {
+            "path": "src/utils/ipaddr.ts",
+            "start_line": 158,
+            "end_line": 294,
+            "anchor": "export const convertIPv6ToBinary"
+          }
+        }
+      ]
+    }
+  ]
+}
