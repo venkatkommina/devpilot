@@ -124,3 +124,4 @@ Checkpoints hold execution state; they are not the system of record.
   expected-file recall, expected-line recall, tool calls, tokens, latency. Run manually (costs
   money), not in CI:
   `uv run --project backend python evals/run.py --output evals/results/<name>.json`
+- Retrieval benchmark (`evals/retrieval.py`): scores search alone, without a model (ADR-037).
